@@ -1,6 +1,10 @@
 # Bodycade
 
+[![CI](https://github.com/oramshalem/bodycade/actions/workflows/ci.yml/badge.svg)](https://github.com/oramshalem/bodycade/actions/workflows/ci.yml)
+
 Seven 3D games for the living room TV, played with your whole body. A webcam is the only controller, and everything runs in the browser.
+
+**[Play it in the browser](https://oramshalem.github.io/bodycade/)**, with a webcam or just a keyboard.
 
 ![A stick figure of the player's body, and the character on screen doing the same](docs/images/demo.gif)
 
@@ -11,7 +15,7 @@ Seven 3D games for the living room TV, played with your whole body. A webcam is 
 - **For small children.** Games start with a demo, are chosen by raising a hand, and adapt to how well it goes. No reading needed.
 - **Works offline** once installed.
 
-## Try it
+## Run it yourself
 
 You need Node 22.12 or newer, and Chrome or Edge.
 
