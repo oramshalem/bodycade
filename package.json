@@ -1,0 +1,32 @@
+{
+  "name": "bodycade",
+  "private": true,
+  "version": "0.1.0",
+  "description": "3D motion games for the living room. Your body is the controller, and all you need is a webcam.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "type": "module",
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "dev": "npm run assets && vite",
+    "build": "npm run assets && tsc && vite build",
+    "preview": "vite preview",
+    "test": "tsc && vitest run --exclude 'test/browser/**'",
+    "test:browser": "vite build && vitest run test/browser",
+    "capture": "npm run assets && node scripts/capture/run.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.63.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

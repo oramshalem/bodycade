@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Nothing leaves the computer. MediaPipe tries to report usage to Google, and connect-src blocks it.
+         The pose worker takes this policy too, see src/pose/client.ts. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="3D motion games for the living room. Your body is the controller, and all you need is a webcam." />
+    <title>Bodycade</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <video id="video" playsinline muted></video>
+    <div id="tv">
+      <canvas id="world"></canvas>
+      <canvas id="stage"></canvas>
+    </div>
+
+    <section id="welcome">
+      <select id="lang" aria-label="Language">
+        <option value="en">English</option>
+        <option value="he">עברית</option>
+      </select>
+      <h1>Bodycade</h1>
+      <p data-text="tagline"></p>
+      <p data-text="before"></p>
+      <ul>
+        <li data-text="space"></li>
+        <li data-text="shoes"></li>
+        <li data-text="cables"></li>
+        <li data-text="adult"></li>
+      </ul>
+      <button id="begin" class="big" disabled></button>
+      <button id="keyboard" class="big quiet" data-text="keyboard" disabled></button>
+      <p class="keys" data-text="privacy"></p>
+      <p class="keys" data-text="keys"></p>
+    </section>
+
+    <aside id="panel" hidden>
+      <h2 data-text="checkPanel"></h2>
+      <canvas id="skeleton"></canvas>
+      <dl id="stats"></dl>
+      <label><span data-text="cameraLabel"></span> <select id="camera"></select></label>
+      <label><span data-text="runsOn"></span>
+        <select id="delegate">
+          <option value="GPU" data-text="gpu"></option>
+          <option value="CPU" data-text="cpu"></option>
+        </select>
+      </label>
+      <label><span data-text="people"></span>
+        <select id="poses">
+          <option value="1">1</option>
+          <option value="2">2</option>
+        </select>
+      </label>
+      <div id="sliders"></div>
+      <button id="defaults" class="quiet" data-text="defaults"></button>
+      <button id="run" data-text="runTest" disabled></button>
+    </aside>
+
+    <div id="countdown" hidden></div>
+    <section id="report" hidden></section>
+    <section id="message" role="alert" hidden>
+      <p id="message-text"></p>
+      <button id="retry" data-text="retry"></button>
+      <button id="no-camera" class="quiet" data-text="keyboard"></button>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

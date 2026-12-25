@@ -1,0 +1,225 @@
+import type { Sound } from '../src/audio';
+import { t, type LineId } from '../src/i18n';
+import type { ArmAngles, JointName, Joints } from '../src/figure';
+import type { Bubbles } from '../src/games/bubbles';
+import type { Copycat } from '../src/games/copycat';
+import type { Goalie } from '../src/games/goalie';
+import type { LaneRun } from '../src/games/lanes';
+import type { Lava } from '../src/games/lava';
+import type { Space } from '../src/games/space';
+import type { Trains, Dino } from '../src/games/runner';
+import type { Pose } from '../src/pose/protocol';
+import { Session } from '../src/session';
+import { clamp, type Point } from '../src/stage';
+import { DEFAULT_TUNING } from '../src/tuning';
+import { Screens } from '../src/ui/screens';
+import { ASPECT, Child, REST, toPose } from '../src/virtual';
+
+const FRAME = 1 / 60;
+/** Repeatable random numbers (mulberry32). */
+export function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface SimOptions {
+  seed?: number;
+  fps?: number;
+  latency?: number;
+  /** Shake of each joint, in torsos. */
+  noise?: number;
+  /** Share of frames where the model finds nobody. */
+  dropout?: number;
+}
+
+export type Bot = (sim: Sim, dt: number) => void;
+
+/** Runs the real session on a virtual clock, against a simulated child. */
+export class Sim {
+  readonly random: () => number;
+  readonly child = new Child();
+  /** Other people in the picture. */
+  others: Joints[] = [];
+  hidden: JointName[] = [];
+  present = true;
+  /** Runs after every frame. */
+  onFrame = () => {};
+  time = 0;
+  readonly lines: LineId[] = [];
+  readonly sounds: Sound[] = [];
+  readonly saved = new Map<string, number>();
+  readonly session: Session;
+  readonly screens: Screens;
+  private readonly options: Required<SimOptions>;
+  private nextDetection = 0;
+  private onTheWay: { at: number; poses: Pose[] }[] = [];
+
+  constructor(options: SimOptions = {}) {
+    this.options = { seed: 1, fps: 25, latency: 0.09, noise: 0.012, dropout: 0.02, ...options };
+    this.random = seeded(this.options.seed);
+    this.session = new Session({
+      tuning: { ...DEFAULT_TUNING },
+      random: seeded(this.options.seed + 1000),
+      audio: {
+        play: (s) => void this.sounds.push(s),
+        say: (l) => {
+          if (!(l in t.lines)) throw new Error(`no such line: ${l}`);
+          this.lines.push(l);
+        },
+        music: () => {},
+      },
+      scores: { load: (id) => this.saved.get(id) ?? 0, save: (id, score) => void this.saved.set(id, score) },
+    });
+    this.screens = new Screens(this.session);
+  }
+
+  private gaussian() {
+    return Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
+  }
+
+  private step(bot?: Bot) {
+    this.time += FRAME;
+    bot?.(this, FRAME);
+    this.child.move(FRAME);
+    const { fps, latency, noise, dropout } = this.options;
+    if (this.time >= this.nextDetection) {
+      this.nextDetection = this.time + 1 / fps;
+      const shake = () => this.gaussian() * noise * this.child.torso;
+      const seen = this.present && this.random() >= dropout;
+      const poses = this.others.map((o) => toPose(o, [], shake));
+      if (seen) poses.push(toPose(this.child.joints, this.hidden, shake));
+      this.onTheWay.push({ at: this.time + latency, poses });
+    }
+    while (this.onTheWay[0] && this.onTheWay[0].at <= this.time) {
+      this.session.detect(this.onTheWay.shift()!.poses, ASPECT, this.time);
+    }
+    this.session.update(this.time, FRAME);
+    this.screens.draw(fakeCanvas, FRAME, false);
+    this.onFrame();
+  }
+
+  run(seconds: number, bot?: Bot) {
+    for (const end = this.time + seconds; this.time < end; ) this.step(bot);
+    return this;
+  }
+
+  /** Runs until the condition holds, or fails after `limit` seconds. */
+  until(done: () => boolean, limit: number, bot?: Bot) {
+    const end = this.time + limit;
+    while (!done()) {
+      if (this.time > end) throw new Error(`still on ${this.session.screen} after ${limit}s`);
+      this.step(bot);
+    }
+    return this;
+  }
+
+  calibrate() {
+    this.until(() => this.session.calibration.step === 'hands', 15);
+    this.child.target.left = this.child.target.right = [165, 175];
+    this.until(() => this.session.screen === 'lobby', 5);
+    this.child.rest();
+    return this.run(1);
+  }
+
+  /** Points at a button until it is chosen, then rests. */
+  choose(at: Point, side?: 'left' | 'right') {
+    const { screen } = this.session;
+    this.until(() => this.session.screen !== screen, 6, () => this.child.point(at, side));
+    this.child.rest();
+    return this;
+  }
+
+  playRound(bot?: Bot) {
+    this.until(() => this.session.screen === 'play', 15);
+    this.until(() => this.session.screen === 'end', 90, bot);
+    this.child.rest();
+    this.child.target.x = 800;
+    return this.session.game!.getScore();
+  }
+}
+
+/** Accepts every drawing call, but not positions that aren't numbers. */
+const fakeCanvas = new Proxy({} as Record<string, unknown>, {
+  get(target, name: string) {
+    if (name in target) return target[name];
+    return (...args: unknown[]) => {
+      for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) throw new Error(`${name}(${args})`);
+      if (name === 'createRadialGradient' || name === 'createLinearGradient') return { addColorStop() {} };
+    };
+  },
+}) as unknown as CanvasRenderingContext2D;
+
+/** Children who understand each game but are late, sloppy, and sometimes miss. */
+export function player(skill = 0.85): Bot {
+  let plan: { about: unknown; at: number; willTry: boolean; sloppy: number } | null = null;
+  const react = (sim: Sim, about: unknown, delay: number) => {
+    if (!plan || plan.about !== about) {
+      const at = sim.time + delay * (0.8 + sim.random() * 0.5);
+      plan = { about, at, willTry: sim.random() < skill, sloppy: sim.random() * 2 - 1 };
+    }
+    const { willTry, at } = plan;
+    return willTry && sim.time >= at ? plan : null;
+  };
+  return (sim) => {
+    const { child, session } = sim;
+    const { game } = session;
+    if (game?.id === 'trains' || game?.id === 'dino') {
+      const run: LaneRun = (game as Trains | Dino).run;
+      const soon = run.autopilot(0.45);
+      const block = run.blocks.find((b) => !b.done && b.at > run.distance);
+      // Whoever misses a row misses all of it.
+      const tries = !block || react(sim, block.at, 0);
+      child.target.x = 800 + (tries ? soon.lane : 0) * 0.8 * child.torso;
+      child.target.crouch = tries && soon.duck ? 0.65 : 0;
+      child.target.left = child.target.right = tries && soon.smash ? [165, 175] : REST;
+      if (tries && run.autopilot(0.3).jump) child.jump();
+    } else if (game?.id === 'space') {
+      const { run } = game as Space;
+      // Sometimes heads for a ring too late, and flies on as before.
+      const ring = run.rings.find((r) => !r.passed);
+      if (ring && !react(sim, ring, 0.3)) return;
+      const to = run.autopilot(0.4);
+      const arm = (Math.acos(clamp(-to.y * 0.7, -1, 1)) * 180) / Math.PI;
+      child.target.left = child.target.right = [arm, arm];
+      child.target.x = 800 + to.x * 0.8 * child.torso;
+    } else if (game?.id === 'bubbles') {
+      const { bubbles } = game as Bubbles;
+      for (const side of ['left', 'right'] as const) {
+        const mine = bubbles
+          .filter((b) => (side === 'left') === b.x < child.x && b.y < child.joints.leftHip.y)
+          .sort((a, b) => a.y - b.y)[0];
+        if (mine) child.reach(side, mine);
+        else child.target[side] = REST;
+      }
+    } else if (game?.id === 'lava') {
+      const lava = game as Lava;
+      const next = lava.obstacles.find((o) => o.warned && lava.time < o.at + 0.3);
+      child.target.crouch = 0;
+      if (!next) return;
+      // Reacts about 1.3 s into the 1.5 s warning.
+      const go = react(sim, next, 1.3);
+      if (next.kind === 'duck') child.target.crouch = go ? 0.65 : 0;
+      else if (go && sim.time - go.at < 0.1) child.jump(0.4 + go.sloppy * 0.1);
+    } else if (game?.id === 'goalie') {
+      const { ball } = game as Goalie;
+      const go = ball && !ball.result && react(sim, ball, 0.45);
+      if (!go) return child.rest();
+      const side = ball.target.x < child.x ? 'left' : 'right';
+      const away = ball.target.x - child.x;
+      if (Math.abs(away) > child.torso) child.target.x = ball.target.x - Math.sign(away) * child.torso;
+      child.reach(side, { x: ball.target.x + go.sloppy * 20, y: ball.target.y + go.sloppy * 20 });
+    } else if (game?.id === 'copycat') {
+      const { pose } = game as Copycat;
+      const go = pose && react(sim, pose, 1);
+      if (!go) return child.rest();
+      const off = (arm: ArmAngles = REST): ArmAngles => [arm[0] + go.sloppy * 12, arm[1] - go.sloppy * 12];
+      // Mirrored on purpose: raises the other arm.
+      const { left, right, crouch = 0, lift = 0 } = pose.move;
+      Object.assign(child.target, { left: off(right), right: off(left), crouch, lift });
+    }
+  };
+}

@@ -1,0 +1,39 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a; color: #f4f6fb; font: 18px/1.45 system-ui, "Segoe UI", Arial, sans-serif; }
+/* Kept rendered, not display:none, so the browser keeps delivering frames. */
+#video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#tv { position: fixed; inset: 0; margin: auto; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; overflow: hidden; }
+#world, #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+#skeleton { display: block; width: 100%; margin-bottom: 10px; border-radius: 8px; }
+
+#panel { position: fixed; top: 16px; right: 16px; width: 330px; max-height: calc(100% - 32px); overflow: auto; padding: 16px 18px; border-radius: 14px; background: rgb(16 19 26 / .86); }
+h1, h2 { margin: 0 0 10px; font-size: 22px; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0 0 14px; }
+dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.good { color: #6ee7a0; }
+.bad { color: #ff9b8f; }
+label { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 8px; }
+select, button { min-width: 0; padding: 8px 10px; border: 1px solid #465069; border-radius: 8px; background: #20263a; color: inherit; font: inherit; }
+button { cursor: pointer; background: #ffd44d; border-color: #ffd44d; color: #1b1d25; font-weight: 700; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
+#sliders label { grid-template-columns: 1fr 100px 40px; }
+#sliders input { width: 100%; accent-color: #ffd44d; }
+#panel button { width: 100%; margin-top: 6px; }
+button.quiet { background: none; color: inherit; border-color: #465069; }
+.keys { margin: 10px 0 0; color: #b6bfd3; font-size: 15px; }
+
+#countdown { position: fixed; bottom: 24px; left: 24px; padding: 10px 26px; border-radius: 14px; background: rgb(16 19 26 / .86); font-size: 44px; font-weight: 800; }
+#report, #message, #welcome { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; padding: 24px 28px; border-radius: 16px; background: #181d2b; box-shadow: 0 12px 50px rgb(0 0 0 / .6); }
+#report table { width: 100%; margin-bottom: 16px; border-collapse: collapse; }
+#report th, #report td { padding: 7px 4px; border-bottom: 1px solid #333c52; text-align: start; }
+#message p { margin: 0 0 16px; }
+
+#welcome h1 { font-size: 48px; }
+#welcome ul { margin: 0 0 20px; padding-inline-start: 22px; }
+#welcome li { margin-bottom: 6px; }
+.big { display: block; width: 100%; padding: 14px; font-size: 24px; }
+#keyboard { margin-top: 10px; font-size: 20px; }
+#lang { float: inline-end; }
+#message { z-index: 1; }

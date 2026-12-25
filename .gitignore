@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/wasm/
+test-results/
+*.log
+.DS_Store
+public/licenses/
