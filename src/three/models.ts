@@ -11,7 +11,8 @@ export type ModelName =
   | 'volcano' | 'trophy' | 'star' | 'tree' | 'cloud'
   | 'train' | 'ramp' | 'barrier' | 'gate' | 'rails' | 'tower' | 'flats' | 'shop' | 'lamp' | 'finishline'
   | 'coin' | 'magnet' | 'shield' | 'rocket' | 'dino' | 'log' | 'vines' | 'stonewall' | 'boulders' | 'meteor'
-  | 'palm' | 'fern' | 'trail' | 'planet';
+  | 'palm' | 'fern' | 'trail' | 'planet' | 'mole' | 'burrow'
+  | 'watermelon' | 'orange' | 'kiwi' | 'apple' | 'plum';
 export type HeadName =
   | 'kid' | 'monkey' | 'penguin' | 'rabbit' | 'bear' | 'lion' | 'panda' | 'duck' | 'flamingo';
 

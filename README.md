@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/oramshalem/bodycade/actions/workflows/ci.yml/badge.svg)](https://github.com/oramshalem/bodycade/actions/workflows/ci.yml)
 
-Seven 3D games for the living room TV, played with your whole body. A webcam is the only controller, and everything runs in the browser.
+Ten 3D games for the living room TV, played with your whole body. A webcam is the only controller, and everything runs in the browser.
 
 **[Play it in the browser](https://oramshalem.github.io/bodycade/)**, with a webcam or just a keyboard.
 
@@ -13,7 +13,7 @@ Seven 3D games for the living room TV, played with your whole body. A webcam is 
 - **No hardware.** Any laptop with a webcam, connected to a TV.
 - **Private.** The video is processed on your computer and never leaves it. The page's security policy blocks every outgoing request, and a test checks that.
 - **For small children.** Games start with a demo, are chosen by raising a hand, and adapt to how well it goes. No reading needed.
-- **One player or two.** Side by side, in the four games that suit it.
+- **One player or two.** Side by side, in the seven games that suit it.
 - **Works offline** once installed.
 
 ## Run it yourself
@@ -35,10 +35,12 @@ Open http://localhost:5173. No camera at hand? Choose **Try it with the keyboard
 | **Train Dash.** Step aside, jump, duck. | **Dino Escape.** The same, and raise both hands to smash walls. | **Space Flight.** Your arms are the wings. |
 | ![Goalie](docs/images/goalie.jpg) | ![Copycat](docs/images/copycat.jpg) | ![Floor Is Lava](docs/images/lava.jpg) |
 | **Goalie.** Save the ball with your hands. | **Copycat.** Strike the same pose. | **Floor Is Lava.** Jump and duck in time. |
+| ![Fruit Slice](docs/images/fruit.jpg) | ![Mole Bop](docs/images/moles.jpg) | ![Shape Walls](docs/images/walls.jpg) |
+| **Fruit Slice.** Swing your hands, but not at the rocks. | **Mole Bop.** Quick hands, and be nice to the rabbits. | **Shape Walls.** Fit through the hole before the wall arrives. |
 
-The seventh is **Bubble Pop**, where you stand inside the camera picture and pop bubbles.
+The tenth is **Bubble Pop**, where you stand inside the camera picture and pop bubbles.
 
-Goalie, Copycat, Floor Is Lava and Bubble Pop can also be played by two at once, each with a score.
+All but the first three can also be played by two at once, each with a score.
 
 ![Two players copy the same pose](docs/images/two.jpg)
 
@@ -80,7 +82,7 @@ A lock on a card means that the camera did not see the feet. Move back and press
 
 | Key | Action |
 |-----|--------|
-| 1 to 7 | Open a game |
+| 1 to 9, 0 | Open a game |
 | Space | Pause and continue |
 | Esc | Back to the games |
 | P | One player or two |

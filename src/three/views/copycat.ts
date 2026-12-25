@@ -1,18 +1,17 @@
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, Vector3 } from 'three';
-import { figure, trunk, type Joints } from '../../figure';
+import { figure, moved } from '../../figure';
 import { PLAYER_COLORS } from '../../players';
 import { PLACES, POSES, type Copycat, type PoseCard } from '../../games/copycat';
+import { SPOT, toSpot } from '../../games/spot';
 import { HEROES } from '../../heroes';
 import type { Session } from '../../session';
-import type { PlayerState } from '../../tracking';
 import { Cast } from '../cast';
 import { Character } from '../character';
 import { gradient, type HeadName, type Models } from '../models';
 import { toWorld } from '../space';
 import { View } from './view';
 
-const GROUND = 765;
-const TORSO = 150;
+const { ground: GROUND, torso: TORSO } = SPOT;
 /** Seconds. */
 const TURN = 0.45;
 
@@ -68,7 +67,11 @@ export class CopycatView extends View {
     this.animalX = animal;
     if (demo) return this.demo(session.elapsed, clock);
     this.showAnimal((session.game as Copycat).pose, clock);
-    this.cast.of(players).forEach((child, who) => showChild(child, session.players[who]!, children[who]!));
+    this.cast.of(players).forEach((child, who) => {
+      const place = toSpot(session.players[who]!, children[who]!);
+      child.visible = !!place;
+      if (place) child.pose(moved(session.players[who]!.joints, place), TORSO);
+    });
   }
 
   private demo(t: number, clock: number) {
@@ -97,21 +100,4 @@ export class CopycatView extends View {
     }
   }
 
-}
-
-/** Same spot and size for every child, wherever they stand. */
-function showChild(child: Character, { joints, torso }: PlayerState, x: number) {
-  const body = trunk(joints);
-  child.visible = !!body;
-  if (!body) return;
-  const scale = TORSO / torso;
-  const { leftAnkle, rightAnkle } = joints;
-  const feet = leftAnkle && rightAnkle ? Math.max(leftAnkle.y, rightAnkle.y) : body.hips.y + 1.4 * torso;
-  const moved = Object.fromEntries(
-    Object.entries(joints).map(([name, p]) => [
-      name,
-      { x: x + (p.x - body.hips.x) * scale, y: GROUND + (p.y - feet) * scale },
-    ]),
-  ) as Joints;
-  child.pose(moved, TORSO);
 }

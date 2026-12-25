@@ -1,9 +1,14 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { figure } from '../src/figure';
 import { POSES, closeness } from '../src/games/copycat';
 import { Bubbles } from '../src/games/bubbles';
+import { Fruit, type Thrown } from '../src/games/fruit';
+import { Moles, holeAt, type Guest } from '../src/games/moles';
+import { SPOT } from '../src/games/spot';
+import { Walls, bodyOf, fits, type Shape } from '../src/games/walls';
 import { Lava } from '../src/games/lava';
 import { Pace, type GameContext } from '../src/games/game';
+import type { Point } from '../src/stage';
 import type { PlayerState } from '../src/tracking';
 import { DEFAULT_TUNING } from '../src/tuning';
 import { seeded } from './sim';
@@ -94,4 +99,91 @@ test('each pose matches itself and its mirror, and no other arm pose', () => {
       expect(closeness(state(other), pose, 25), `${other.id} as ${pose.id}`).toBeLessThan(1);
     }
   }
+});
+
+/** Moves the right hand along a line for some seconds, with nothing else going on. */
+function move(game: Fruit | Moles, from: Point, to: Point, seconds: number) {
+  const steps = Math.round(seconds * 60);
+  for (let i = 0; i <= steps; i++) {
+    const p = i / steps;
+    const right = { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p };
+    game.update([standing({ joints: figure({ x: 800, ...SPOT }), hands: { left: null, right } })], 1 / 60);
+  }
+}
+
+describe('fruit', () => {
+  const still = (x: number, kind: Thrown['kind'] = 'apple'): Thrown =>
+    ({ kind, x, y: 400, r: 50, vx: 0, vy: 0, gravity: 0, cut: null });
+  const start = (...thrown: Thrown[]) => {
+    const game = new Fruit();
+    game.start(context());
+    game.thrown = thrown;
+    return game;
+  };
+
+  test('a swing cuts, a slow hand and a resting one do not', () => {
+    const score = (from: number, to: number, seconds: number) => {
+      const game = start(still(1000));
+      move(game, { x: from, y: 400 }, { x: to, y: 400 }, seconds);
+      return game.getScore();
+    };
+    expect([score(850, 1150, 0.25), score(850, 1150, 3), score(1000, 1000, 1)]).toEqual([1, 0, 0]);
+  });
+
+  test('three in one swing earn a combo', () => {
+    const game = start(still(900), still(1000), still(1100));
+    move(game, { x: 800, y: 400 }, { x: 1200, y: 400 }, 0.3);
+    expect(game.getScore()).toBe(5);
+  });
+
+  test('a rock costs points, but never more than there are', () => {
+    const game = start(still(900), still(1050, 'rock'));
+    move(game, { x: 800, y: 400 }, { x: 1200, y: 400 }, 0.3);
+    expect(game.getScore()).toBe(0);
+  });
+});
+
+describe('moles', () => {
+  const guest = (kind: Guest['kind'], hole: number): Guest => ({ hole, who: 0, kind, at: 0, stay: 10, bopped: null });
+  const strike = (kind: Guest['kind'], seconds: number) => {
+    const game = new Moles();
+    game.start(context());
+    game.update([standing({ joints: figure({ x: 800, ...SPOT }) })], 0.2);
+    game.guests = [guest('mole', 1), guest(kind, 3)];
+    const [a, b] = [holeAt(1, 0, 1), holeAt(3, 0, 1)];
+    move(game, { x: a.x - 200, y: a.y }, { x: a.x + 20, y: a.y }, 0.2);
+    move(game, { x: b.x - 200, y: b.y }, { x: b.x + 20, y: b.y }, seconds);
+    return game.getScore();
+  };
+
+  test('a strike counts, gold counts three times, and rabbits cost', () => {
+    expect([strike('mole', 0.2), strike('gold', 0.2), strike('rabbit', 0.2)]).toEqual([2, 4, 0]);
+  });
+});
+
+describe('walls', () => {
+  const shapes: Shape[] = [];
+  for (let seed = 0; seed < 8; seed++) {
+    const game = new Walls();
+    game.start({ ...context(), random: seeded(seed) });
+    while (game.time < 60) {
+      game.update([standing()], 0.05);
+      if (game.wall && shapes.at(-1) !== game.wall.shape) shapes.push(game.wall.shape);
+    }
+    expect(game.getScore()).toBe(0);
+  }
+  const state = (shape: Shape) => standing({ joints: bodyOf(shape, 800), crouch: shape.duck ? 1 : 0 });
+
+  test('every wall lets its own shape through', () => {
+    expect(shapes.length).toBeGreaterThan(60);
+    for (const shape of shapes) expect(fits(state(shape), shape.side * 0.8, shape, 33), JSON.stringify(shape)).toBe(true);
+  });
+
+  test('the wrong side, the wrong arm and standing up do not fit', () => {
+    const shape: Shape = { arms: { left: [12, 6], right: [168, 175] }, duck: true, side: 1 };
+    expect(fits(state(shape), 0, shape, 33)).toBe(false);
+    expect(fits(state({ ...shape, duck: false }), 0.8, shape, 33)).toBe(false);
+    const other = { ...shape, arms: { left: shape.arms!.right, right: shape.arms!.left } };
+    expect(fits(state(other), 0.8, shape, 33)).toBe(false);
+  });
 });

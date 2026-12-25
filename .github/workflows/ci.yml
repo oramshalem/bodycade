@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ['game [01]', 'game [23]', 'game [456]', 'two|round', '^(?!game |two|a whole round)']
+        tests: ['game [01]', 'game [23]', 'game [45]', 'game [67]', 'game [89]', 'two|round', '^(?!game |two|a whole round)']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

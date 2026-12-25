@@ -239,7 +239,7 @@ canvas.onmousemove = (e) => keyboard?.point(toStagePoint(e));
 
 // By key position, so the shortcuts work with every keyboard layout.
 const KEYS: Record<string, () => void> = {
-  ...Object.fromEntries(session.games.map((_, i) => [`Digit${i + 1}`, () => session.open(i)])),
+  ...Object.fromEntries(session.games.map((_, i) => [`Digit${(i + 1) % 10}`, () => session.open(i)])),
   Escape: () => session.lobby(),
   KeyC: () => session.recalibrate(),
   KeyP: () => session.setPlayers(3 - session.players.length),

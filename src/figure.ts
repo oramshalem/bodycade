@@ -62,6 +62,10 @@ export function figure(o: FigureOptions): Required<Joints> {
   };
 }
 
+/** The same body with every joint moved. */
+export const moved = (joints: Joints, move: (p: Point) => Point) =>
+  Object.fromEntries(Object.entries(joints).map(([name, p]) => [name, move(p)])) as Joints;
+
 export const LIMBS: [JointName, JointName][] = [
   ['leftHip', 'leftKnee'], ['leftKnee', 'leftAnkle'],
   ['rightHip', 'rightKnee'], ['rightKnee', 'rightAnkle'],

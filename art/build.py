@@ -29,6 +29,9 @@ COLORS = {
     "paint": "#e8483f", "steel": "#8d96a8", "window": "#ffe9a8", "glass": "#26344f",
     "dino": "#58b84a", "belly": "#d9e8a0", "sand": "#c99a5b", "stone": "#a39a8c", "blue": "#2f7de0",
     "flame": "#ffb02e",
+    "mole": "#8b6a5c", "soil": "#6b4a33", "pit": "#1f1512",
+    "melonrind": "#2f8f45", "melon": "#ff4f62", "peel": "#ff9420", "pulp": "#ffc061", "kiwirind": "#8a6b43",
+    "kiwi": "#8fd14a", "applerind": "#e0352f", "apple": "#fff3cf", "plumrind": "#6a3a9e", "plum": "#e8a24a",
 }
 # "window" is lit by the game at night.
 GLOW = {"lava": 1.0, "flame": 1.5}
@@ -233,6 +236,72 @@ def flamingo():
             tube("white", [(0, -0.3, 0), (0, -0.48, -0.02), (0, -0.56, -0.1)], 0.085),
             tube("dark", [(0, -0.54, -0.07), (0, -0.59, -0.14), (0, -0.55, -0.24)], 0.066),
             *[ball("flamingo", (x, 0.05, 0.4), (0.04, 0.06, 0.12), (0, x * 300, 0), 12) for x in (-0.07, 0.03)]]
+
+
+def mole():
+    return [ball("mole", scale=(0.42, 0.38, 0.42)), ball("tan", (0, -0.3, -0.1), (0.2, 0.16, 0.14)),
+            ball("pink", (0, -0.46, -0.03), (0.085, 0.07, 0.065), detail=16), *eyes(-0.34, 0.15, 0.1, 0.045),
+            *both(lambda s: ball("mole", (s * 0.36, 0.02, 0.2), (0.09, 0.06, 0.09), detail=12)),
+            *both(lambda s: block("white", (s * 0.035, -0.42, -0.215), (0.06, 0.02, 0.09), 0.008)),
+            *both(lambda s: ball("pink", (s * 0.33, -0.26, -0.33), (0.11, 0.08, 0.08), detail=12))]
+
+
+def burrow():
+    """A hole in a wall of earth, facing the player. The hole is one unit wide in radius."""
+    lumps = [ball("soil", (math.cos(a) * 1.05, -0.05, math.sin(a) * 1.05), (0.26, 0.2, 0.24), (0, i * 40, 0), 12)
+             for i, a in enumerate(2 * math.pi * n / 13 for n in range(13))]
+    return [*lumps, ball("pit", (0, 0, 0), (1.05, 0.04, 1.05))]
+
+
+# Fruit halves: one unit in radius, cut side to +X. Two make a whole one
+
+
+def half(rind, flesh, *extra, edge=0.9):
+    dome = [(math.cos(a), math.sin(a)) for a in (math.pi / 2 * i / 10 for i in range(10))] + [(0.01, 1)]
+    parts = [lathe(rind, dome), lathe(rind, [(0.01, 0), (1, 0)]), lathe(flesh, [(0.01, -0.02), (edge, -0.02), (edge, 0.01)]),
+             *extra]
+    for part in parts:
+        part.rotation_euler.y = -math.pi / 2
+        select([part])
+        bpy.ops.object.transform_apply()
+    return parts
+
+
+def seeds(mat, count, away, size, long=1.7):
+    return [ball(mat, (math.cos(a) * away, math.sin(a) * away, -0.03), (size * long, size, 0.02), (0, 0, math.degrees(a)), 8)
+            for a in (2 * math.pi * i / count for i in range(count))]
+
+
+def stem(leaf=True):
+    """On the rim, where it ends up on top of a whole fruit."""
+    parts = [tube("bark", [(0.9, 0, 0), (1.12, 0, 0.0), (1.25, 0.06, 0.0)], 0.05)]
+    return parts + ([ball("leaf", (1.15, 0.2, 0.03), (0.08, 0.2, 0.05), detail=12)] if leaf else [])
+
+
+def watermelon():
+    stripes = [tube("leaf2", [(math.cos(a) * math.cos(b) * 1.0, math.sin(a) * math.cos(b) * 1.0, math.sin(b) * 1.0)
+                              for b in (0.02, 0.3, 0.6, 0.9, 1.2, 1.5)], 0.055)
+               for a in (2 * math.pi * i / 7 for i in range(7))]
+    return half("melonrind", "melon", lathe("white", [(0.01, -0.01), (0.93, -0.01)]), *seeds("dark", 9, 0.55, 0.06),
+                *seeds("dark", 4, 0.25, 0.06), *stripes, edge=0.86)
+
+
+def orange():
+    lines = [block("white", (math.cos(a) * 0.42, math.sin(a) * 0.42, -0.025), (0.8, 0.035, 0.02), 0.005, (0, 0, math.degrees(a)))
+             for a in (2 * math.pi * i / 8 for i in range(8))]
+    return half("peel", "pulp", lathe("white", [(0.01, -0.01), (0.93, -0.01)]), *lines, *stem(), edge=0.87)
+
+
+def kiwi():
+    return half("kiwirind", "kiwi", ball("apple", (0, 0, -0.02), (0.26, 0.26, 0.03)), *seeds("dark", 16, 0.42, 0.045))
+
+
+def apple():
+    return half("applerind", "apple", *seeds("brown", 2, 0.16, 0.08), *stem(), edge=0.93)
+
+
+def plum():
+    return half("plumrind", "plum", ball("brown", (0, 0, 0), (0.36, 0.26, 0.12)), *stem(False), edge=0.93)
 
 
 # Body: hangs on the joints, so each part has its origin at one of them
@@ -620,7 +689,8 @@ def planet():
 MODELS = [kid, monkey, penguin, rabbit, bear, lion, panda, duck, flamingo, torso, hand, shoe,
           football, rock, spike, branch, bridge, volcano, trophy, star, tree, cloud,
           train, ramp, barrier, gate, rails, tower, flats, shop, lamp, finishline, coin, magnet, shield, rocket,
-          dino, log, vines, stonewall, boulders, meteor, palm, fern, trail, planet]
+          dino, log, vines, stonewall, boulders, meteor, palm, fern, trail, planet, mole, burrow,
+          watermelon, orange, kiwi, apple, plum]
 
 
 def contact_sheet(objects, path):
@@ -629,7 +699,7 @@ def contact_sheet(objects, path):
         size = max(obj.dimensions)
         obj.scale = (1.5 / size,) * 3
         middle = sum((Vector(c) for c in obj.bound_box), Vector()) / 8
-        obj.location = Vector(((i % 8) * 2 - 7, 0, 5 - (i // 8) * 2)) - middle * obj.scale.x
+        obj.location = Vector(((i % 8) * 2 - 7, 0, 6 - (i // 8) * 2)) - middle * obj.scale.x
         obj.rotation_euler.z = 0.45
     scene.world = bpy.data.worlds.new("sheet")
     scene.world.use_nodes = True
@@ -643,7 +713,7 @@ def contact_sheet(objects, path):
         scene.collection.objects.link(obj)
     scene.camera = camera
     scene.render.engine, scene.cycles.samples = "CYCLES", 12
-    scene.render.resolution_x, scene.render.resolution_y = 1400, 1080
+    scene.render.resolution_x, scene.render.resolution_y = 1400, 1240
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
 

@@ -1,13 +1,12 @@
-import { Color, Group, Mesh, SphereGeometry, type MeshPhysicalMaterial, type Texture } from 'three';
+import { Group, Mesh, SphereGeometry, type MeshPhysicalMaterial } from 'three';
 import { figure } from '../../figure';
 import type { Bubbles } from '../../games/bubbles';
 import type { Session } from '../../session';
 import type { Point } from '../../stage';
-import { Cast } from '../cast';
-import { gradient, type Models } from '../models';
+import type { Models } from '../models';
 import { UNIT, toWorld } from '../space';
 import { bubbleMaterial } from './lobby';
-import { View, VideoWall } from './view';
+import { PictureView } from './picture';
 
 const SHAPE = new SphereGeometry(1, 32, 24);
 
@@ -18,34 +17,17 @@ interface Ball {
 }
 
 /** Bubbles around the child's own picture. */
-export class BubblesView extends View {
-  private wall: VideoWall;
-  private sky: Texture;
-  private cast: Cast;
+export class BubblesView extends PictureView {
   private pool: Ball[] = [];
 
-  constructor(private models: Models, private video: HTMLVideoElement) {
-    super();
-    this.sky = gradient('#123a63', '#3fb0ee');
-    this.wall = new VideoWall(video);
-    this.cast = new Cast(models, this.scene);
-    this.scene.add(this.wall);
-    this.light(4, 7, 10);
+  constructor(private models: Models, video: HTMLVideoElement) {
+    super(models, video, ['#123a63', '#3fb0ee']);
   }
 
   update(session: Session, clock: number) {
-    const demo = session.screen === 'intro';
-    // Without a camera there is no picture to stand in, so the kid stands there instead.
-    const picture = !demo && this.video.videoWidth > 0;
-    this.scene.background = picture ? BLACK : this.sky;
-    if (demo) {
-      this.wall.visible = false;
-      return this.demo(session.elapsed, clock);
-    }
-    this.wall.update();
-    if (picture) this.cast.hide();
-    else this.cast.of(session.players.length).forEach((kid, who) => kid.pose(session.players[who]!.joints, session.players[who]!.torso));
-    this.show((session.game as Bubbles).bubbles, clock);
+    this.showPlayers(session);
+    if (session.screen === 'intro') this.demo(session.elapsed, clock);
+    else this.show((session.game as Bubbles).bubbles, clock);
   }
 
   private demo(t: number, clock: number) {
@@ -84,5 +66,3 @@ export class BubblesView extends View {
     return { group, skin, star };
   }
 }
-
-const BLACK = new Color('#10131a');

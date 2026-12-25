@@ -25,6 +25,14 @@ Two canvases lie on top of each other. The lower one is WebGL: `src/three/world.
 
 In the running games the world is straight, and a vertex shader (`src/three/bend.ts`) curves it away from the camera.
 
+## Hands and places
+
+`src/games/swipe.ts` remembers the last 0.12 seconds of a hand. Only a hand that moves fast enough, through the target, counts as a strike. So resting hands never score, in Fruit Slice and in Mole Bop.
+
+Where players should stand still in the picture, `src/games/spot.ts` shows everyone in one size at one place, and measures steps from where that player was standing.
+
+The hole in a shape wall is computed from the pose it asks for (`src/three/wall.ts`), so a new shape is one line in `src/games/walls.ts`.
+
 ## Levels
 
 `src/games/run.ts` holds what every level game shares: hearts, coins, powers and `difficulty(level, losses)`, the only place that decides how hard a level is. `lanes.ts` adds three lanes with obstacles, and `flight.ts` adds free flight. Neither knows about bodies: a run receives moves such as "lane 1, jump". So the demos and the balance tests play them directly.

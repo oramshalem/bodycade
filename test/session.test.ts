@@ -52,7 +52,6 @@ describe('calibration', () => {
     expect(sim.session.calibration.stance).toBeNull();
     sim.calibrate();
     expect(sim.session.games.filter((g) => sim.session.locked(g)).map((g) => g.id)).toEqual(['trains', 'dino', 'lava']);
-    sim.session.turn(1);
     sim.run(4, () => sim.child.point(sim.card('lava')));
     expect(sim.session.screen).toBe('lobby');
     sim.child.rest();
@@ -87,7 +86,7 @@ describe('lobby', () => {
 });
 
 describe('a full round', () => {
-  test.each(['bubbles', 'lava', 'goalie', 'copycat'] as const)('%s can be played well, and doing nothing scores low', (id) => {
+  test.each(['bubbles', 'lava', 'goalie', 'copycat', 'fruit', 'moles', 'walls'] as const)('%s can be played well, and doing nothing scores low', (id) => {
     for (const seed of [1, 2, 3]) {
       const sim = new Sim({ seed }).calibrate().pick(id);
       const game = sim.session.game!;

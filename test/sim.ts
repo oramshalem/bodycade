@@ -4,11 +4,14 @@ import type { ArmAngles, JointName, Joints } from '../src/figure';
 import type { Game } from '../src/games/game';
 import type { Bubbles } from '../src/games/bubbles';
 import type { Copycat } from '../src/games/copycat';
+import type { Fruit } from '../src/games/fruit';
 import type { Goalie } from '../src/games/goalie';
 import type { LaneRun } from '../src/games/lanes';
 import type { Lava } from '../src/games/lava';
+import { holeAt, spotOf, type Moles } from '../src/games/moles';
 import type { Space } from '../src/games/space';
 import type { Trains, Dino } from '../src/games/runner';
+import type { Walls } from '../src/games/walls';
 import type { Pose } from '../src/pose/protocol';
 import { Session } from '../src/session';
 import type { Card } from '../src/lobby';
@@ -248,6 +251,39 @@ export function player(skill = 0.85, who: 0 | 1 = 0): Bot {
       const away = ball.target.x - child.x;
       if (Math.abs(away) > child.torso) child.target.x = ball.target.x - Math.sign(away) * child.torso;
       child.reach(side, { x: ball.target.x + go.sloppy * 20, y: ball.target.y + go.sloppy * 20 });
+    } else if (game?.id === 'fruit') {
+      const { thrown } = game as Fruit;
+      // Swings through whatever is close, and stays away from the side of a rock.
+      for (const side of ['left', 'right'] as const) {
+        const near = thrown.filter((f) => !f.cut && (side === 'left') === f.x < child.x &&
+          Math.abs(f.x - child.x) < 1.7 * child.torso && f.y < child.joints.leftHip.y);
+        const f = near[0];
+        if (!f || near.some((n) => n.kind === 'rock') || !react(sim, f, 0.1)) child.target[side] = REST;
+        else child.reach(side, { x: f.x, y: f.y + Math.sin(sim.time * 14) * 90 });
+      }
+    } else if (game?.id === 'moles') {
+      const guest = (game as Moles).guests.find((m) => m.who === who && m.bopped === null && m.kind !== 'rabbit');
+      const go = guest && react(sim, guest, 0.4);
+      child.rest();
+      const home = homeOf(who, session.players.length);
+      child.target.x = home;
+      if (!go) return;
+      const at = holeAt(guest.hole, who, session.players.length);
+      const dx = (at.x - spotOf(who, session.players.length)) / 150;
+      if (Math.abs(dx) > 2) child.target.x = home + Math.sign(dx) * child.torso;
+      const { leftShoulder } = child.joints;
+      child.reach(dx < 0 ? 'left' : 'right', { x: home + dx * child.torso, y: leftShoulder.y + ((at.y - 405) / 150) * child.torso });
+    } else if (game?.id === 'walls') {
+      const { wall } = game as Walls;
+      const home = homeOf(who, session.players.length);
+      const go = wall && !wall.results[who] && react(sim, wall, 1.2);
+      child.rest();
+      child.target.x = home;
+      if (!go) return;
+      const { arms, duck, side } = wall.shape;
+      child.target.x = home + side * 0.8 * child.torso;
+      const off = ([a, b]: ArmAngles): ArmAngles => [a + go.sloppy * 12, b - go.sloppy * 12];
+      Object.assign(child.target, { crouch: duck ? 0.65 : 0, ...(arms && { left: off(arms.left), right: off(arms.right) }) });
     } else if (game?.id === 'copycat') {
       const { pose } = game as Copycat;
       const go = pose && react(sim, pose, 1);

@@ -123,7 +123,7 @@ function wave(p: Player) {
   });
 }
 
-test.each([0, 1, 2, 3, 4, 5, 6])('game %i runs from calibration to a pause', async (i) => {
+test.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])('game %i runs from calibration to a pause', async (i) => {
   const p = await open();
   await toLobby(p);
   await p.shot('lobby');

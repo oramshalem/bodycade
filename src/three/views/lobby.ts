@@ -1,11 +1,13 @@
 import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, MathUtils, SphereGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { lobbyCards, type Card } from '../../lobby';
+import type { Shape } from '../../games/walls';
 import { PLAYER_COLORS } from '../../players';
 import type { Session } from '../../session';
 import { HeroFigure, dancing, heroPose } from '../hero';
 import { gradient, type Models } from '../models';
 import { UNIT, coverAt, toWorld } from '../space';
+import { ShapeWall, wallPictures } from '../wall';
 import { View } from './view';
 
 const DEPTH = 0.5;
@@ -56,9 +58,24 @@ export function gameIcon(models: Models, id: string): Group {
     add(rocket, 0.95, -0.7, 0.45, 0.7);
   } else if (id === 'lava') add(models.get('volcano'), 1.25, 0, -0.95);
   else if (id === 'goalie') add(models.get('football'), 1);
-  else add(models.get('monkey'), 2.1);
+  else if (id === 'copycat') add(models.get('monkey'), 2.1);
+  else if (id === 'moles') {
+    add(models.get('burrow'), 0.95);
+    add(models.get('mole'), 1.7, 0, -0.05, 0.4);
+  } else if (id === 'walls') add(new ShapeWall(wallPictures(ICON_SHAPE), '#ffc531'), 0.3, 0, -1);
+  else {
+    const halves = [-1, 1].map((side) => {
+      const half = models.get('watermelon');
+      half.rotation.set(0, side < 0 ? -0.75 : Math.PI + 0.75, side * -0.25);
+      return half;
+    });
+    add(halves[0]!, 0.75, -0.55, -0.1);
+    add(halves[1]!, 0.75, 0.55, 0.15, -0.2);
+  }
   return icon;
 }
+
+const ICON_SHAPE: Shape = { arms: { left: [130, 130], right: [130, 130] }, duck: false, side: 0 };
 
 export class LobbyView extends View {
   private cards = new Map<Card['id'], CardModel>();

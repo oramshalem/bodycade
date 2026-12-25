@@ -1,9 +1,9 @@
-import { trunk } from '../figure';
 import { t } from '../i18n';
-import { STAGE, clamp, middle, type Point } from '../stage';
+import { STAGE, type Point } from '../stage';
 import type { PlayerState } from '../tracking';
 import { Particles, box, circle, ring, road, text } from '../ui/paint';
 import { BaseGame, type GameContext } from './game';
+import { Home } from './spot';
 import { HEARTS, difficulty, type Difficulty, type Play, type Power, type Run } from './run';
 
 type G = CanvasRenderingContext2D;
@@ -21,8 +21,7 @@ export abstract class LevelGame<Moves = unknown, R extends Run<Moves> = Run<Move
   run!: R;
   /** Plays itself before the round. */
   trial!: R;
-  /** Where the child stands when in the middle. */
-  private home: number | null = null;
+  private home = new Home();
   private losses = { level: 1, count: 0 };
   private bits = new Particles();
   private cheer: { text: string; at: number } | null = null;
@@ -48,14 +47,14 @@ export abstract class LevelGame<Moves = unknown, R extends Run<Moves> = Run<Move
   }
 
   protected reset() {
-    this.home = null;
+    this.home.reset();
     this.cheer = null;
     this.bits.clear();
   }
 
   /** The child may come back from a pause to another place. */
   override resume() {
-    this.home = null;
+    this.home.reset();
   }
 
   override getScore() {
@@ -69,7 +68,7 @@ export abstract class LevelGame<Moves = unknown, R extends Run<Moves> = Run<Move
   protected step([player]: PlayerState[], dt: number) {
     const { run } = this;
     const { coins, hurtAt } = run;
-    run.step(this.moves(player!, this.offset(player!), dt), dt);
+    run.step(this.moves(player!, this.home.offset(player!), dt), dt);
     if (run.coins > coins) {
       this.bits.burst(this.spot(), SPARKS, 5, 260);
       const word = t.cheers[run.streak];
@@ -78,19 +77,6 @@ export abstract class LevelGame<Moves = unknown, R extends Run<Moves> = Run<Move
     if (run.hurtAt !== hurtAt) this.bits.burst(this.spot(), DEBRIS, 26, 700);
     this.bits.update(dt);
     if (run.outcome === 'lost') this.losses.count++;
-  }
-
-  /** How far the child is from the middle, in torsos. Leaning counts too. */
-  private offset({ joints, torso }: PlayerState) {
-    const { leftShoulder, rightShoulder } = joints;
-    if (!trunk(joints)) return 0;
-    const { x } = middle(leftShoulder!, rightShoulder!);
-    // Never far from the middle of the picture, or stepping aside would leave it.
-    this.home ??= clamp(x, STAGE.w / 2 - 0.8 * torso, STAGE.w / 2 + 0.8 * torso);
-    const offset = (x - this.home) / torso;
-    // Children drift. Small offsets become the new middle, real steps don't.
-    if (Math.abs(offset) < 0.3) this.home += (x - this.home) * 0.004;
-    return offset;
   }
 
   // Drawing

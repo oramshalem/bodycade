@@ -16,7 +16,7 @@ export interface GameContext {
 }
 
 export interface Game {
-  id: 'trains' | 'dino' | 'space' | 'bubbles' | 'lava' | 'goalie' | 'copycat';
+  id: 'trains' | 'dino' | 'space' | 'bubbles' | 'lava' | 'goalie' | 'copycat' | 'fruit' | 'moles' | 'walls';
   color: string;
   /** Scores that earn one, two and three stars in the lobby. */
   stars: [number, number, number];
@@ -97,6 +97,18 @@ export abstract class BaseGame implements Game {
     this.scores[who]! += points;
     this.ctx.pace.record(true);
     this.ctx.play(sound);
+  }
+
+  /** Points that say nothing about how hard the game is. */
+  protected bonus(sound: Sound, points: number, who: number) {
+    this.scores[who]! += points;
+    this.ctx.play(sound);
+  }
+
+  /** For touching the wrong thing. Never below zero. */
+  protected lose(sound: Sound, points: number, who: number) {
+    this.scores[who] = Math.max(0, this.scores[who]! - points);
+    this.miss(sound);
   }
 
   protected miss(sound?: Sound) {

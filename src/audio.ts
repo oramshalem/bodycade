@@ -1,7 +1,7 @@
 import { lang, t, type LineId } from './i18n';
 
 export type Sound =
-  | 'hover' | 'select' | 'tick' | 'go' | 'pop' | 'rainbow' | 'up' | 'down'
+  | 'slice' | 'bop' | 'hover' | 'select' | 'tick' | 'go' | 'pop' | 'rainbow' | 'up' | 'down'
   | 'coin' | 'ring' | 'hop' | 'power' | 'crash' | 'smash' | 'good' | 'oops' | 'kick' | 'gold' | 'win';
 
 /** frequency, end frequency, start and length in seconds, wave */
@@ -13,6 +13,8 @@ const SOUNDS: Record<Sound, Note[]> = {
   tick: [[440, 440, 0, 0.12]],
   go: [[880, 880, 0, 0.35]],
   pop: [[420, 1100, 0, 0.09]],
+  slice: [[1500, 380, 0, 0.1, 'triangle'], [240, 520, 0.05, 0.08]],
+  bop: [[330, 110, 0, 0.1, 'triangle'], [700, 1050, 0.07, 0.1]],
   rainbow: [[520, 520, 0, 0.1], [660, 660, 0.07, 0.1], [780, 780, 0.14, 0.1], [1040, 1040, 0.21, 0.2]],
   up: [[300, 760, 0, 0.28]],
   down: [[760, 260, 0, 0.28]],

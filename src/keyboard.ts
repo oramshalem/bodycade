@@ -1,4 +1,5 @@
 import { POSES, type Copycat } from './games/copycat';
+import type { Walls } from './games/walls';
 import { t } from './i18n';
 import type { Session } from './session';
 import { STAGE, clamp, type Point } from './stage';
@@ -58,6 +59,7 @@ export class KeyboardPlayer {
       case 'space': return t.controls.flight;
       case 'lava': return t.controls.lava;
       case 'copycat': return t.controls.copycat;
+      case 'walls': return t.controls.walls;
       default: return t.controls.hands;
     }
   }
@@ -83,11 +85,13 @@ export class KeyboardPlayer {
       return;
     }
     if (down) target.crouch = 0.65;
+    if (game.id === 'trains' || game.id === 'dino' || game.id === 'walls') target.x = MIDDLE + this.lane * SIDESTEP * child.torso;
     if (game.id === 'trains' || game.id === 'dino') {
-      target.x = MIDDLE + this.lane * SIDESTEP * child.torso;
       if (action) target.left = target.right = [165, 175];
     } else if (game.id === 'copycat') {
       if (action) Object.assign(target, ((game as Copycat).pose ?? POSES[0]!).move);
+    } else if (game.id === 'walls') {
+      if (action) Object.assign(target, (game as Walls).wall?.shape.arms);
     } else if (game.id !== 'lava') {
       target.x = clamp(target.x + across * WALK * child.torso * dt, 300, STAGE.w - 300);
       if (this.mouse) child.reach(this.mouse.x < child.x ? 'left' : 'right', this.mouse);

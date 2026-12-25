@@ -8,11 +8,14 @@ import { BubblesView } from './views/bubbles';
 import { CalibrationView } from './views/calibration';
 import { CopycatView } from './views/copycat';
 import { EndView } from './views/end';
+import { FruitView } from './views/fruit';
 import { GoalieView } from './views/goalie';
 import { LavaView } from './views/lava';
 import { LobbyView } from './views/lobby';
+import { MolesView } from './views/moles';
 import { DinoView, TrainsView } from './views/runner';
 import { SpaceView } from './views/space';
+import { WallsView } from './views/walls';
 import type { View } from './views/view';
 
 /** Every 3D place, without a renderer, so tests can run it. */
@@ -34,6 +37,9 @@ export class Views {
       lava: new LavaView(models),
       goalie: new GoalieView(models),
       copycat: new CopycatView(models),
+      fruit: new FruitView(models, video),
+      moles: new MolesView(models),
+      walls: new WallsView(models),
     };
   }
 

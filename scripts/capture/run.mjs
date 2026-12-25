@@ -16,6 +16,9 @@ const STILLS = [
   { name: 'lava', game: 4, level: 1, seed: 3, seconds: 26 },
   { name: 'goalie', game: 5, level: 1, seed: 3, seconds: 9.4 },
   { name: 'copycat', game: 6, level: 1, seed: 3, seconds: 12 },
+  { name: 'fruit', game: 7, level: 1, seed: 3, seconds: 13.25 },
+  { name: 'moles', game: 8, level: 1, seed: 3, seconds: 17.7 },
+  { name: 'walls', game: 9, level: 1, seed: 3, seconds: 3.75 },
   { name: 'two', game: 6, level: 1, seed: 3, seconds: 12, two: true },
 ];
 const CLIPS = [

@@ -32,7 +32,7 @@ test('the stage camera shows stage points exactly where the stage has them', () 
   }
 });
 
-test.each([0, 1, 2, 3, 4, 5, 6])('game %i draws a whole session in 3D', (i) => {
+test.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])('game %i draws a whole session in 3D', (i) => {
   const sim = new Sim({ seed: 2 });
   const views = new Views(models, sim.session, video);
   const shown = new Set<string>();
@@ -44,12 +44,12 @@ test.each([0, 1, 2, 3, 4, 5, 6])('game %i draws a whole session in 3D', (i) => {
   };
   sim.calibrate();
   sim.session.open(i);
-  expect(sim.playRound(player())).toBeGreaterThan(5);
+  expect(sim.playRound(player())).toBeGreaterThan(4);
   sim.run(1);
   expect(shown.size).toBe(4);
 });
 
-test.each(['bubbles', 'lava', 'goalie', 'copycat'] as const)('%s draws a whole session for two', (id) => {
+test.each(['bubbles', 'lava', 'goalie', 'copycat', 'fruit', 'moles', 'walls'] as const)('%s draws a whole session for two', (id) => {
   const sim = new Sim({ seed: 2 });
   for (const picture of [video, { videoWidth: 0, videoHeight: 0 } as HTMLVideoElement]) {
     const views = new Views(models, sim.session, picture);

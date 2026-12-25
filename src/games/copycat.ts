@@ -1,4 +1,4 @@
-import type { ArmAngles, FigureOptions } from '../figure';
+import type { ArmAngles, FigureOptions, Joints } from '../figure';
 import type { HeadName } from '../three/models';
 import type { PlayerState } from '../tracking';
 import { Particles, ring, text } from '../ui/paint';
@@ -131,16 +131,17 @@ export function closeness(player: PlayerState, pose: PoseCard, tolerance: number
     if (!leftAnkle || !rightAnkle) return 0;
     return Math.min(1, Math.abs(leftAnkle.y - rightAnkle.y) / torso / LIFT);
   }
+  const { left, right } = pose.move as { left: ArmAngles; right: ArmAngles };
+  // Copying with the other arm is fine.
+  const error = Math.min(armsOff(joints, { left, right }), armsOff(joints, { left: right, right: left }));
+  return error <= tolerance ? 1 : Math.max(0, 0.99 - (error - tolerance) / 90);
+}
+
+/** How far the worst part of both arms is from a pose, in degrees. */
+export function armsOff(joints: Joints, pose: { left: ArmAngles; right: ArmAngles }): number {
   const left = armAngles(-1, joints.leftShoulder, joints.leftElbow, joints.leftWrist);
   const right = armAngles(1, joints.rightShoulder, joints.rightElbow, joints.rightWrist);
-  if (!left || !right) return 0;
-  const { left: a, right: b } = pose.move as { left: ArmAngles; right: ArmAngles };
-  // Copying with the other arm is fine.
-  const error = Math.min(
-    Math.max(armError(left, a), armError(right, b)),
-    Math.max(armError(left, b), armError(right, a)),
-  );
-  return error <= tolerance ? 1 : Math.max(0, 0.99 - (error - tolerance) / 90);
+  return left && right ? Math.max(armError(left, pose.left), armError(right, pose.right)) : Infinity;
 }
 
 function armAngles(side: number, shoulder?: Point, elbow?: Point, wrist?: Point): ArmAngles | null {

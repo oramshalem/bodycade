@@ -130,7 +130,12 @@ describe('telling two players apart', () => {
 describe('the lobby for two', () => {
   test('either one can choose, and only games for two are there', () => {
     const sim = new Sim().invite();
-    expect(sim.session.cards.flatMap((c) => c.game?.id ?? [])).toEqual(DUO);
+    const shown = () => sim.session.cards.flatMap((c) => c.game?.id ?? []);
+    const first = shown();
+    sim.session.turn(1);
+    expect([...first, ...shown()]).toEqual(DUO);
+    sim.session.turn(-1);
+    sim.run(1);
     sim.session.open(0);
     expect(sim.session.screen).toBe('lobby');
     sim.until(() => sim.session.screen === 'intro', 6, () => sim.friend.point(sim.card('lava')));

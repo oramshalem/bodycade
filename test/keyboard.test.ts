@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Goalie } from '../src/games/goalie';
 import type { Trains } from '../src/games/runner';
+import type { Walls } from '../src/games/walls';
 import type { Space } from '../src/games/space';
 import { KeyboardPlayer } from '../src/keyboard';
 import { Session } from '../src/session';
@@ -85,6 +86,21 @@ test('Enter strikes the pose', () => {
   keys.press('Enter');
   until(() => session.screen === 'end', 90);
   expect(session.game!.getScore()).toBeGreaterThan(5);
+});
+
+test('keys alone get through walls', () => {
+  const { session, keys, until, hold } = open(9);
+  const game = session.game as Walls;
+  let lane = 0;
+  until(() => session.screen === 'end', 90, () => {
+    const shape = game.wall?.shape;
+    const side = shape?.side ?? 0;
+    if (side !== lane) keys.press(side > lane ? 'ArrowRight' : 'ArrowLeft');
+    lane += Math.sign(side - lane);
+    hold('Enter', !!shape?.arms);
+    hold('ArrowDown', !!shape?.duck);
+  });
+  expect(game.getScore()).toBeGreaterThan(7);
 });
 
 test('other keys are left for the shortcuts', () => {
