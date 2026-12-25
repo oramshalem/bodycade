@@ -32,18 +32,20 @@ const SECONDS = 6;
 const HOLD = 1;
 const BREAK = 0.8;
 const LIFT = 0.3;
-export const ANIMAL_X = 450;
-export const CHILD_X = 1150;
-const FACE = { x: 800, y: 430 };
+/** The animal and one child face each other. Two children have it between them. */
+export const PLACES = [
+  { animal: 450, children: [1150], faces: [{ x: 800, y: 430, r: 90 }] },
+  { animal: 800, children: [290, 1310], faces: [{ x: 370, y: 128, r: 46 }, { x: 1230, y: 128, r: 46 }] },
+];
 
 export class Copycat extends BaseGame {
   id = 'copycat' as const;
   color = '#8a4fd0';
   stars: [number, number, number] = [5, 9, 13];
+  override duo = true;
   pose: PoseCard | null = null;
-  /** 0 to 1, how close the child is. */
-  close = 0;
-  private held = 0;
+  /** How each player is doing. `close` is 0 to 1. */
+  private tries: { close: number; held: number; done: boolean }[] = [];
   private endsAt = 0;
   private nextAt = 0;
   private deck: PoseCard[] = [];
@@ -53,35 +55,43 @@ export class Copycat extends BaseGame {
     this.pose = null;
     this.deck = [];
     this.nextAt = 0;
-    this.close = this.held = 0;
+    this.tries = this.fresh();
     this.bits.clear();
   }
 
-  protected step(player: PlayerState, dt: number) {
+  private fresh() {
+    return Array.from({ length: this.ctx.players }, () => ({ close: 0, held: 0, done: false }));
+  }
+
+  protected step(players: PlayerState[], dt: number) {
     this.bits.update(dt);
     if (!this.pose) {
       if (this.time < this.nextAt) return;
       this.pose = this.draws();
       this.endsAt = this.time + SECONDS / Math.max(1, this.ctx.pace.value);
-      this.held = 0;
+      this.tries = this.fresh();
     }
-    this.close = closeness(player, this.pose, this.ctx.tuning.angle);
-    // A shaky frame costs a little, it doesn't start the hold again.
-    this.held = Math.max(0, this.held + (this.close >= 1 ? dt : -dt));
-    if (this.held >= HOLD) {
-      this.hit('good');
-      this.bits.burst({ x: CHILD_X, y: 420 }, ['#ffd44d', '#9be86b', '#5ad1ff'], 24);
-      this.next();
-    } else if (this.time >= this.endsAt) {
-      this.miss();
-      this.ctx.say('nextPose');
-      this.next();
+    for (const [who, one] of this.tries.entries()) {
+      if (one.done) continue;
+      one.close = closeness(players[who]!, this.pose, this.ctx.tuning.angle);
+      // A shaky frame costs a little, it doesn't start the hold again.
+      one.held = Math.max(0, one.held + (one.close >= 1 ? dt : -dt));
+      if (one.held < HOLD) continue;
+      // Between two, the quicker one earns more.
+      this.hit('good', players.length > 1 && this.tries.every((t) => !t.done) ? 2 : 1, who);
+      one.done = true;
+      this.bits.burst({ x: PLACES[players.length - 1]!.children[who]!, y: 420 }, ['#ffd44d', '#9be86b', '#5ad1ff'], 24);
     }
+    if (this.tries.every((t) => t.done)) return this.next();
+    if (this.time < this.endsAt) return;
+    for (const { done } of this.tries) if (!done) this.miss();
+    if (this.tries.every((t) => !t.done)) this.ctx.say('nextPose');
+    this.next();
   }
 
   private next() {
     this.pose = null;
-    this.close = 0;
+    this.tries = this.fresh();
     this.nextAt = this.time + BREAK;
   }
 
@@ -98,13 +108,17 @@ export class Copycat extends BaseGame {
   }
 
   draw(g: CanvasRenderingContext2D) {
-    ring(g, FACE, 90, this.held / HOLD, '#9be86b', 26);
-    text(g, this.close >= 1 ? '😃' : this.close > 0.6 ? '🙂' : '👀', FACE.x, FACE.y + 2, 100);
+    this.tries.forEach(({ close, held, done }, who) => {
+      const face = PLACES[this.tries.length - 1]!.faces[who]!;
+      ring(g, face, face.r, done ? 1 : held / HOLD, '#9be86b', face.r * 0.29);
+      text(g, done || close >= 1 ? '😃' : close > 0.6 ? '🙂' : '👀', face.x, face.y + 2, face.r * 1.1);
+    });
     this.bits.draw(g);
   }
 
   override demo(g: CanvasRenderingContext2D, t: number) {
-    text(g, t % 2 > 0.7 ? '😃' : '👀', FACE.x, FACE.y + 2, 120);
+    const face = PLACES[0]!.faces[0]!;
+    text(g, t % 2 > 0.7 ? '😃' : '👀', face.x, face.y + 2, 120);
   }
 }
 

@@ -66,10 +66,10 @@ export abstract class LevelGame<Moves = unknown, R extends Run<Moves> = Run<Move
     return this.run.outcome !== null;
   }
 
-  protected step(player: PlayerState, dt: number) {
+  protected step([player]: PlayerState[], dt: number) {
     const { run } = this;
     const { coins, hurtAt } = run;
-    run.step(this.moves(player, this.offset(player), dt), dt);
+    run.step(this.moves(player!, this.offset(player!), dt), dt);
     if (run.coins > coins) {
       this.bits.burst(this.spot(), SPARKS, 5, 260);
       const word = t.cheers[run.streak];

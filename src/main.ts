@@ -1,6 +1,6 @@
 import { Speaker } from './audio';
 import { CameraError, listCameras, openCamera } from './camera';
-import { t } from './i18n';
+import { rtl, t } from './i18n';
 import { KeyboardPlayer } from './keyboard';
 import { LIMITS } from './metrics';
 import { PoseClient } from './pose/client';
@@ -75,6 +75,7 @@ function stopAll() {
 async function start() {
   const id = ++startId;
   keyboard = null;
+  session.most = 2;
   stopAll();
   message.hidden = true;
   try {
@@ -163,6 +164,7 @@ function draw(now: number) {
   // Detections are stamped as they arrive, which can be after this frame began.
   const seconds = performance.now() / 1000;
   keyboard?.update(seconds, dt);
+  client?.need(session.players.length);
   if (started) session.update(seconds, dt);
   world?.render(now / 1000);
 
@@ -179,7 +181,9 @@ function draw(now: number) {
   screens.draw(g, dt, dark);
   const help = keyboard?.help;
   if (help) text(g, help, STAGE.w / 2, 868, 34, { color: 'rgb(255 255 255 / .85)' });
-  canvas.dataset.screen = session.paused ? 'paused' : session.screen; // For the browser test.
+  // For the browser test.
+  canvas.dataset.screen = session.paused ? 'paused' : session.screen;
+  canvas.dataset.page = String(session.page);
   panel.onDraw(now);
 }
 
@@ -200,7 +204,9 @@ function begin(withCamera: boolean) {
   video.srcObject = null;
   dark = false;
   keyboard = new KeyboardPlayer(session);
-  session.recalibrate();
+  // The keys move one body.
+  session.most = 1;
+  session.setPlayers(1);
 }
 
 function toStagePoint(e: MouseEvent) {
@@ -236,11 +242,14 @@ const KEYS: Record<string, () => void> = {
   ...Object.fromEntries(session.games.map((_, i) => [`Digit${i + 1}`, () => session.open(i)])),
   Escape: () => session.lobby(),
   KeyC: () => session.recalibrate(),
+  KeyP: () => session.setPlayers(3 - session.players.length),
 };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   // A focused button or list keeps its own keys.
   const busy = (e.target as Element).closest('button, select, input');
+  const across = Number(e.code === 'ArrowRight') - Number(e.code === 'ArrowLeft');
+  if (!busy && across && session.screen === 'lobby') return session.turn(rtl ? -across : across);
   if (!busy && keyboard?.press(e.code)) e.preventDefault();
   else if (e.code === 'KeyF') toggleFullscreen();
   else if (e.code === 'KeyD') panel.toggle();

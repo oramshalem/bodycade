@@ -1,4 +1,4 @@
-import { NeutralToneMapping, PCFShadowMap, PMREMGenerator, WebGLRenderer } from 'three';
+import { Light, NeutralToneMapping, PCFShadowMap, PMREMGenerator, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Game } from '../games/game';
 import type { Session } from '../session';
@@ -81,6 +81,8 @@ export class World {
     if (this.quality === HEIGHTS.length - 1) return false;
     this.quality++;
     this.renderer.shadowMap.enabled = false;
+    // Otherwise the last shadows stay on the ground.
+    for (const { scene } of this.views.all) scene.traverse((o) => void (o instanceof Light && (o.castShadow = false)));
     return true;
   }
 

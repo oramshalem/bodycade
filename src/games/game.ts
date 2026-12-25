@@ -11,6 +11,8 @@ export interface GameContext {
   pace: Pace;
   /** Whether calibration saw the feet. */
   feet: boolean;
+  /** How many play, 1 or 2. */
+  players: number;
 }
 
 export interface Game {
@@ -19,13 +21,16 @@ export interface Game {
   /** Scores that earn one, two and three stars in the lobby. */
   stars: [number, number, number];
   needsFeet: boolean;
+  /** Whether two can play it together. */
+  duo: boolean;
   start(ctx: GameContext): void;
-  update(player: PlayerState, dt: number): void;
+  /** `players` are from left to right. */
+  update(players: PlayerState[], dt: number): void;
   /** Hints and sparks drawn flat over the 3D view. */
-  draw(g: CanvasRenderingContext2D, player: PlayerState): void;
+  draw(g: CanvasRenderingContext2D, players: PlayerState[]): void;
   /** The same for the demo before the round. `t` is in seconds. */
   demo(g: CanvasRenderingContext2D, t: number): void;
-  getScore(): number;
+  getScore(who?: number): number;
   /** Called when a pause ends. */
   resume(): void;
   stop(): void;
@@ -55,40 +60,41 @@ export abstract class BaseGame implements Game {
   abstract color: string;
   abstract stars: [number, number, number];
   needsFeet = false;
+  duo = false;
   /** Seconds since the round started. */
   time = 0;
   protected ctx!: GameContext;
-  private score = 0;
+  private scores: number[] = [0];
 
   start(ctx: GameContext) {
     this.ctx = ctx;
-    this.score = 0;
+    this.scores = Array(ctx.players).fill(0);
     this.time = 0;
     this.reset();
   }
 
-  update(player: PlayerState, dt: number) {
+  update(players: PlayerState[], dt: number) {
     this.time += dt;
-    this.step(player, dt);
+    this.step(players, dt);
   }
 
-  getScore() {
-    return this.score;
+  getScore(who = 0) {
+    return this.scores[who]!;
   }
 
   resume() {}
 
   stop() {}
 
-  abstract draw(g: CanvasRenderingContext2D, player: PlayerState): void;
+  abstract draw(g: CanvasRenderingContext2D, players: PlayerState[]): void;
 
   demo(_g: CanvasRenderingContext2D, _t: number) {}
 
   protected abstract reset(): void;
-  protected abstract step(player: PlayerState, dt: number): void;
+  protected abstract step(players: PlayerState[], dt: number): void;
 
-  protected hit(sound: Sound, points = 1) {
-    this.score += points;
+  protected hit(sound: Sound, points = 1, who = 0) {
+    this.scores[who]! += points;
     this.ctx.pace.record(true);
     this.ctx.play(sound);
   }

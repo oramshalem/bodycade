@@ -1,9 +1,11 @@
+import type { Calibration } from '../calibration';
 import type { Game } from '../games/game';
 import { LevelGame, coin } from '../games/level';
 import { rtl, t } from '../i18n';
 import { HEROES } from '../heroes';
-import { CARDS, DEMO_SECONDS, END_BUTTONS, HERO_CARD, ROUND_SECONDS, type Session } from '../session';
-import { STAGE, type Point, type Rect } from '../stage';
+import { PLAYER_COLORS } from '../players';
+import { DEMO_SECONDS, END_BUTTONS, ROUND_SECONDS, type Session } from '../session';
+import { STAGE, homeOf, type Point, type Rect } from '../stage';
 import { Particles, bar, box, circle, ring, road, text } from './paint';
 
 type G = CanvasRenderingContext2D;
@@ -27,54 +29,71 @@ export class Screens {
     else this.end(g, s.game!, dt);
     if (s.screen === 'lobby' || s.screen === 'end') this.cursor(g);
     if (s.paused) this.paused(g);
-    if (dark && (s.screen === 'calibrate' || !s.player.visible)) {
+    if (dark && (s.screen === 'calibrate' || s.players.some((p) => !p.visible))) {
       box(g, { x: 640, y: 40, w: 320, h: 170 }, 36, 'rgb(0 0 0 / .75)');
       text(g, '💡', 800, 125, 120);
     }
   }
 
   private calibrate(g: G) {
-    const { step, hint, progress } = this.session.calibration;
-    if (step === 'hands') {
+    this.session.calibrations.forEach((c, who, all) => this.place(g, c, homeOf(who, all.length)));
+  }
+
+  /** What one player should do now. */
+  private place(g: G, { step, hint, progress }: Calibration, x: number) {
+    if (step === 'done') text(g, '👍', x, 190, 170);
+    else if (step === 'hands') {
       const lift = Math.abs(Math.sin(performance.now() / 300)) * 40;
-      text(g, '🙌', 800, 190 - lift, 200);
+      text(g, '🙌', x, 190 - lift, 200);
     } else if (hint) {
       const swing = Math.sin(performance.now() / 250) * 20;
       const sideways = hint === 'left' || hint === 'right';
-      circle(g, { x: 800, y: 430 }, 150, 'rgb(0 0 0 / .55)');
-      text(g, ARROWS[hint], 800 + (sideways ? swing : 0), 430 + (sideways ? 0 : swing), 190, { color: '#ffd44d' });
+      circle(g, { x, y: 430 }, 150, 'rgb(0 0 0 / .55)');
+      text(g, ARROWS[hint], x + (sideways ? swing : 0), 430 + (sideways ? 0 : swing), 190, { color: '#ffd44d' });
     } else {
-      ring(g, { x: 800, y: 430 }, 130, progress, '#9be86b', 26);
+      ring(g, { x, y: 430 }, 130, progress, '#9be86b', 26);
     }
   }
 
   private lobby(g: G) {
     const s = this.session;
-    s.games.forEach((game, i) => {
-      const locked = s.locked(game);
-      const r = CARDS[i]!;
+    const two = s.players.length > 1;
+    for (const r of s.cards) {
       const x = r.x + r.w / 2;
+      const { id, game } = r;
+      if (id === 'hero') this.heroCard(g, r, x);
+      else if (id === 'players') text(g, t.playersCard(two ? 1 : 2), x, r.y + 300, 42);
+      else if (!game) {
+        const right = (id === 'next') !== rtl;
+        text(g, right ? '▶' : '◀', x, r.y + r.h / 2, 76);
+      }
+      if (!game) continue;
+      const locked = s.locked(game);
       if (locked) text(g, '🔒', x, r.y + 135, 150);
-      text(g, t.titles[game.id], x, r.y + 272, 42);
+      text(g, t.titles[game.id], x, r.y + (two ? 300 : 272), 38);
+      if (two && !locked) continue;
       if (locked) text(g, t.feetHidden, x, r.y + 337, 36, { color: '#ffe15a' });
       else if (game instanceof LevelGame) {
         box(g, { x: x - 85, y: r.y + 306, w: 170, h: 62 }, 31, 'rgb(0 0 0 / .35)');
         text(g, t.level(s.level(game)), x, r.y + 339, 40, { color: '#ffe15a' });
       } else stars(g, x, r.y + 337, 52, s.stars(game));
-    });
-    const r = CARDS[HERO_CARD]!;
-    const x = r.x + r.w / 2;
+    }
+  }
+
+  private heroCard(g: G, r: Rect, x: number) {
+    const s = this.session;
     text(g, t.myHero, x, r.y + 272, 42);
     const next = HEROES.find((h) => h.price > s.coins);
-    coin(g, { x: x + 105, y: r.y + 337 }, 22);
-    text(g, next ? t.coinsOf(s.coins, next.price) : String(s.coins), x - 25, r.y + 339, 34, { color: '#ffe15a' });
+    coin(g, { x: x + 122, y: r.y + 337 }, 20);
+    text(g, next ? t.coinsOf(s.coins, next.price) : String(s.coins), x - 18, r.y + 339, 31, { color: '#ffe15a' });
   }
 
   private cursor(g: G) {
     const s = this.session;
-    const at: Point | null = s.player.visible ? s.player.cursor : null;
+    const player = s.players[s.pointer];
+    const at: Point | null | undefined = player?.visible ? player.cursor : null;
     if (!at) return;
-    circle(g, at, 62, 'rgb(0 0 0 / .4)');
+    circle(g, at, 62, s.players.length > 1 ? PLAYER_COLORS[s.pointer]! : 'rgb(0 0 0 / .4)');
     ring(g, at, 62, s.hoverProgress, '#ffe15a', 16);
     text(g, '✋', at.x, at.y + 4, 76);
   }
@@ -87,12 +106,15 @@ export class Screens {
 
   private play(g: G, game: Game) {
     const s = this.session;
-    game.draw(g, s.player);
+    game.draw(g, s.players);
     if (game instanceof LevelGame) return;
     bar(g, { x: 40, y: 30, w: 1520, h: 26 }, s.left / ROUND_SECONDS, s.left < 10 ? '#ff7a5c' : '#ffd44d');
-    box(g, { x: 1330, y: 76, w: 230, h: 96 }, 48, 'rgb(0 0 0 / .5)');
-    text(g, '⭐', 1500, 126, 58);
-    text(g, String(game.getScore()), 1400, 126, 64);
+    s.players.forEach((_, who, { length }) => {
+      const x = length > 1 && who === 0 ? 40 : 1330;
+      box(g, { x, y: 76, w: 230, h: 96 }, 48, length > 1 ? PLAYER_COLORS[who]! : 'rgb(0 0 0 / .5)');
+      text(g, '⭐', x + 170, 126, 58);
+      text(g, String(game.getScore(who)), x + 70, 126, 64);
+    });
   }
 
   private end(g: G, game: Game, dt: number) {
@@ -108,7 +130,8 @@ export class Screens {
     }
     this.confetti.update(dt);
     this.confetti.draw(g);
-    if (game instanceof LevelGame) this.levelEnd(g, game);
+    if (s.players.length > 1) this.duel(g, game);
+    else if (game instanceof LevelGame) this.levelEnd(g, game);
     else text(g, String(game.getScore()), 640, 230, 260);
     if (s.water) {
       box(g, { x: 500, y: 400, w: 600, h: 130 }, 44, 'rgb(255 255 255 / .92)');
@@ -121,6 +144,16 @@ export class Screens {
       box(g, r, 48, i === 0 ? '#2fae5d' : '#4760c9');
       text(g, icon!, r.x + r.w / 2, r.y + 95, 120);
       text(g, label!, r.x + r.w / 2, r.y + 200, 46);
+    });
+  }
+
+  private duel(g: G, game: Game) {
+    const { winner, players } = this.session;
+    text(g, winner === null ? t.tie : t.winners[winner]!, 800, 110, 110, { color: winner === null ? '#ffe15a' : PLAYER_COLORS[winner] });
+    players.forEach((_, who) => {
+      const r = { x: who ? 850 : 450, y: 190, w: 300, h: 190 };
+      box(g, r, 48, PLAYER_COLORS[who]!);
+      text(g, String(game.getScore(who)), r.x + r.w / 2, r.y + r.h / 2 + 6, 150);
     });
   }
 
@@ -140,7 +173,13 @@ export class Screens {
     g.fillRect(0, 0, STAGE.w, STAGE.h);
     if (s.countdown !== null && s.resuming !== null) bigNumber(g, s.countdown);
     else if (s.paused === 'close') text(g, '⬇', 800, 430 + Math.sin(performance.now() / 250) * 25, 360, { color: '#ffd44d' });
-    else text(g, s.paused === 'lost' ? '👋' : '⏸', 800, 450, 300);
+    else if (s.paused === 'lost') {
+      s.players.forEach((p, who, { length }) => {
+        if (p.visible) return;
+        if (length > 1) circle(g, { x: homeOf(who, length), y: 450 }, 210, PLAYER_COLORS[who]!);
+        text(g, '👋', homeOf(who, length), 450, length > 1 ? 230 : 300);
+      });
+    } else text(g, '⏸', 800, 450, 300);
   }
 }
 

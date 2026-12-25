@@ -9,7 +9,7 @@ import { DEFAULT_TUNING } from '../src/tuning';
 import { seeded } from './sim';
 
 const context = (): GameContext => ({
-  random: seeded(3), play() {}, say() {}, tuning: DEFAULT_TUNING, pace: new Pace(), feet: true,
+  random: seeded(3), play() {}, say() {}, tuning: DEFAULT_TUNING, pace: new Pace(), feet: true, players: 1,
 });
 
 const standing = (over: Partial<PlayerState> = {}): PlayerState => ({
@@ -38,10 +38,10 @@ test('pace rises after success, falls after failure, and stays in range', () => 
 test('a rainbow bubble is worth 3 and pops its neighbours only', () => {
   const game = new Bubbles();
   game.start(context());
-  game.update(standing(), 0.01);
+  game.update([standing()], 0.01);
   const bubble = (x: number, rainbow = false) => ({ x, y: 400, r: 60, color: '#fff', rainbow });
   game.bubbles = [bubble(1000, true), bubble(1150), bubble(1600)];
-  game.update(standing({ hands: { left: null, right: { x: 1000, y: 400 } } }), 0.01);
+  game.update([standing({ hands: { left: null, right: { x: 1000, y: 400 } } })], 0.01);
   expect(game.getScore()).toBe(4);
   expect(game.bubbles).toHaveLength(1);
 });
@@ -50,7 +50,7 @@ test('at most six bubbles, all within reach', () => {
   const game = new Bubbles();
   game.start(context());
   for (let i = 0; i < 3600; i++) {
-    game.update(standing(), 1 / 60);
+    game.update([standing()], 1 / 60);
     expect(game.bubbles.length).toBeLessThanOrEqual(6);
     for (const b of game.bubbles) expect(Math.abs(b.x - 800)).toBeLessThanOrEqual(1.5 * 150);
   }
@@ -62,7 +62,7 @@ test.each([
   const game = new Lava();
   game.start(context());
   const at = 3.5 + offset;
-  while (game.time < 4.5) game.update(standing({ jumping: Math.abs(game.time - at) < 0.009 }), 0.01);
+  while (game.time < 4.5) game.update([standing({ jumping: Math.abs(game.time - at) < 0.009 })], 0.01);
   expect(game.getScore()).toBe(score);
 });
 
@@ -71,7 +71,7 @@ test('the lava game asks only for jumps in the first 20 seconds, then for both',
   const game = new Lava();
   game.start(context());
   while (game.time < 58) {
-    game.update(standing(), 0.02);
+    game.update([standing()], 0.02);
     for (const o of game.obstacles) kinds.set(o.at, o.kind);
   }
   expect([...kinds].filter(([at]) => at < 20).every(([, kind]) => kind === 'jump')).toBe(true);

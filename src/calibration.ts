@@ -1,6 +1,6 @@
 import { trunk, type Joints } from './figure';
 import { isRaised, stanceOf, type Stance } from './gestures';
-import { STAGE } from './stage';
+import { STAGE, homeOf } from './stage';
 import type { PlayerState } from './tracking';
 
 export type Hint = 'enter' | 'back' | 'forward' | 'left' | 'right';
@@ -11,7 +11,8 @@ const HANDS_SECONDS = 0.3;
 /** Then play without the feet: every game without jumps works. */
 const GIVE_UP_ON_FEET = 8;
 const TORSO = { min: 80, max: 250 };
-const OFF_CENTER = STAGE.w * 0.18;
+/** How far from their place players may stand: more when alone. */
+const OFF_CENTER = [0.18, 0.12].map((share) => STAGE.w * share);
 
 /** Gets the child into place, learns how they stand, then waits for raised hands. */
 export class Calibration {
@@ -25,10 +26,12 @@ export class Calibration {
   private withoutFeet = 0;
   private raised = 0;
 
+  constructor(private who = 0, private players = 1) {}
+
   update(player: PlayerState, dt: number) {
     if (this.step === 'done') return;
     if (this.step === 'hands') return this.waitForHands(player, dt);
-    this.hint = hintFor(player.joints);
+    this.hint = hintFor(player.joints, homeOf(this.who, this.players), OFF_CENTER[this.players - 1]!);
     const { head, leftWrist, rightWrist, leftAnkle, rightAnkle } = player.joints;
     const feet = !!leftAnkle && !!rightAnkle && Math.max(leftAnkle.y, rightAnkle.y) <= STAGE.h;
     const upper = !!head && head.y >= 0 && !!leftWrist && !!rightWrist;
@@ -73,14 +76,14 @@ export class Calibration {
   }
 }
 
-function hintFor(joints: Joints): Hint | null {
+function hintFor(joints: Joints, home: number, room: number): Hint | null {
   const body = trunk(joints);
   if (!body) return 'enter';
   if (body.length > TORSO.max) return 'back';
   if (body.length < TORSO.min) return 'forward';
   // The picture is a mirror, so the arrow matches what the child sees.
-  if (body.hips.x < STAGE.w / 2 - OFF_CENTER) return 'right';
-  if (body.hips.x > STAGE.w / 2 + OFF_CENTER) return 'left';
+  if (body.hips.x < home - room) return 'right';
+  if (body.hips.x > home + room) return 'left';
   return null;
 }
 

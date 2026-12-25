@@ -51,7 +51,9 @@ describe.each([
 
   test('a minute of ordinary moving has at most one false jump', () => {
     for (const seed of seeds) {
-      const sim = new Sim({ ...options, seed }).calibrate();
+      const sim = new Sim({ ...options, seed });
+      sim.session.most = 1; // Or the waving hands would ask for a second player.
+      sim.calibrate();
       let next = 0;
       const wander = ({ child, time, random }: Sim) => {
         if (time < next) return;

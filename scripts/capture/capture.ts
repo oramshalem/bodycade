@@ -1,4 +1,4 @@
-import { Sim, player } from '../../test/sim';
+import { Sim, player, type Bot } from '../../test/sim';
 import { LIMBS, type JointName } from '../../src/figure';
 import { STAGE } from '../../src/stage';
 import { Models } from '../../src/three/models';
@@ -18,7 +18,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 const g = canvas.getContext('2d')!;
 let sim: Sim;
 let world: World;
-const bot = player(1);
+const bots = [player(1), player(0.9, 1)];
+const bot: Bot = (sim, dt) => bots.slice(0, sim.session.players.length).forEach((play) => play(sim, dt));
 
 /** The body that plays, in the corner. */
 function drawBody() {
@@ -51,7 +52,7 @@ function drawBody() {
 
 const api = {
   /** Opens a game, or the lobby when `game` is null, and plays for some seconds. */
-  start(options: { game: number | null; level: number; seed: number; seconds: number }) {
+  start(options: { game: number | null; level: number; seed: number; seconds: number; two?: boolean }) {
     sim = new Sim({ seed: options.seed });
     const { games } = sim.session;
     if (options.game !== null) sim.saved.set(`${games[options.game]!.id}.level`, options.level);
@@ -61,6 +62,7 @@ const api = {
     // The scenes follow the game smoothly, so they need every step.
     sim.onFrame = () => world.views.show(sim.time);
     sim.calibrate();
+    if (options.two) sim.invite();
     if (options.game === null) return;
     sim.session.open(options.game);
     sim.until(() => sim.session.screen === 'play', 15);

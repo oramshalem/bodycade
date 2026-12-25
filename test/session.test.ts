@@ -3,11 +3,11 @@ import { figure } from '../src/figure';
 import { LevelGame } from '../src/games/level';
 import { createGames } from '../src/games';
 import { HEROES } from '../src/heroes';
-import { CARDS, END_BUTTONS, HERO_CARD } from '../src/session';
-import { middle } from '../src/stage';
+import { END_BUTTONS } from '../src/session';
+import { homeOf, type Rect } from '../src/stage';
 import { Sim, player } from './sim';
 
-const center = (r: (typeof CARDS)[number]) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const IDS = createGames().map((g) => g.id);
 const card = (id: (typeof IDS)[number]) => IDS.indexOf(id);
 const inPlay = (id: (typeof IDS)[number], options = {}) => {
@@ -52,60 +52,57 @@ describe('calibration', () => {
     expect(sim.session.calibration.stance).toBeNull();
     sim.calibrate();
     expect(sim.session.games.filter((g) => sim.session.locked(g)).map((g) => g.id)).toEqual(['trains', 'dino', 'lava']);
-    sim.run(4, () => sim.child.point(center(CARDS[card('lava')]!)));
+    sim.session.turn(1);
+    sim.run(4, () => sim.child.point(sim.card('lava')));
     expect(sim.session.screen).toBe('lobby');
     sim.child.rest();
     sim.hidden = [];
     sim.session.recalibrate();
     sim.calibrate();
-    sim.choose(center(CARDS[card('lava')]!));
+    sim.pick('lava');
     expect(sim.session.game?.id).toBe('lava');
   });
 });
 
 describe('lobby', () => {
-  test.each(IDS.map((_, i) => i))('a hand opens card %i', (i) => {
+  test.each(IDS)('a hand opens %s', (id) => {
     for (const seed of [1, 2, 3]) {
       const sim = new Sim({ seed, fps: 20, noise: 0.02 }).calibrate();
-      sim.choose(center(CARDS[i]!));
-      expect(sim.session.game).toBe(sim.session.games[i]);
-      expect(sim.lines).toContain(sim.session.game!.id);
+      sim.pick(id);
+      expect(sim.session.game?.id).toBe(id);
+      expect(sim.lines).toContain(id);
     }
   });
 
   test('one arm reaches every card', () => {
-    for (const [i, card] of CARDS.slice(0, HERO_CARD).entries()) {
-      const sim = new Sim().calibrate().choose(center(card), 'right');
-      expect(sim.session.game).toBe(sim.session.games[i]);
-    }
+    for (const id of IDS) expect(new Sim().calibrate().pick(id, 'right').session.game?.id).toBe(id);
   });
 
   test('resting hands and quick passes choose nothing', () => {
     const sim = new Sim().calibrate();
     sim.run(15);
-    sim.run(12, () => sim.child.point(center(CARDS[Math.floor(sim.time * 1.2) % 8]!)));
+    sim.run(12, () => sim.child.point(center(sim.session.cards[Math.floor(sim.time * 1.2) % sim.session.cards.length]!)));
     expect(sim.session.screen).toBe('lobby');
   });
 });
 
 describe('a full round', () => {
   test.each(['bubbles', 'lava', 'goalie', 'copycat'] as const)('%s can be played well, and doing nothing scores low', (id) => {
-    const i = card(id);
     for (const seed of [1, 2, 3]) {
-      const sim = new Sim({ seed }).calibrate().choose(center(CARDS[i]!));
+      const sim = new Sim({ seed }).calibrate().pick(id);
       const game = sim.session.game!;
       const good = sim.playRound(player());
       expect(good, `${game.id}, seed ${seed}`).toBeGreaterThanOrEqual(game.stars[1]);
       expect(sim.saved.get(game.id)).toBe(good);
       expect(sim.session.stars(game)).toBeGreaterThanOrEqual(2);
 
-      const idle = new Sim({ seed }).calibrate().choose(center(CARDS[i]!)).playRound();
+      const idle = new Sim({ seed }).calibrate().pick(id).playRound();
       expect(idle, `idle ${game.id}, seed ${seed}`).toBeLessThan(good * 0.4);
     }
   });
 
   test('again and lobby buttons work by hand', () => {
-    const sim = new Sim().calibrate().choose(center(CARDS[card('bubbles')]!));
+    const sim = new Sim().calibrate().pick('bubbles');
     sim.playRound(player());
     sim.choose(center(END_BUTTONS[0]!));
     expect(sim.session.screen).toBe('intro');
@@ -115,7 +112,7 @@ describe('a full round', () => {
   });
 
   test('a lower score keeps the record', () => {
-    const sim = new Sim().calibrate().choose(center(CARDS[card('bubbles')]!));
+    const sim = new Sim().calibrate().pick('bubbles');
     const good = sim.playRound(player());
     expect(sim.session.record).toBe(true);
     sim.session.open(card('bubbles'));
@@ -140,7 +137,7 @@ describe('levels', () => {
     for (const seed of [1, 2]) {
       const sim = new Sim({ seed }).calibrate();
       const { session } = sim;
-      sim.choose(center(CARDS[card(id)]!));
+      sim.pick(id);
       let coins = 0;
       for (let level = 1; level <= 4; level++) {
         const game = session.game as LevelGame;
@@ -158,7 +155,7 @@ describe('levels', () => {
       }
       expect(session.level(session.game!)).toBe(5);
     }
-    const idle = new Sim().calibrate().choose(center(CARDS[card(id)]!));
+    const idle = new Sim().calibrate().pick(id);
     idle.playRound();
     expect(idle.session.won).toBe(false);
     expect(idle.lines).toContain('almost');
@@ -169,7 +166,7 @@ describe('levels', () => {
     sim.saved.set('coins', 39);
     sim.calibrate();
     const { session } = sim;
-    sim.session.click(center(CARDS[HERO_CARD]!));
+    sim.session.click(sim.card('hero'));
     expect(session.hero.head).toBe('kid');
     session.open(card('trains'));
     sim.playRound(player());
@@ -181,7 +178,7 @@ describe('levels', () => {
     sim.saved.set('hero', 0);
     const seen = new Set<string>();
     sim.run(8, () => {
-      sim.child.point(center(CARDS[HERO_CARD]!));
+      sim.child.point(sim.card('hero'));
       seen.add(session.hero.head);
     });
     expect([...seen].sort()).toEqual(HEROES.slice(0, 3).map((h) => h.head).sort());
@@ -275,7 +272,8 @@ test('parent controls', () => {
   sim.until(() => sim.session.calibration.step === 'hands', 15);
   sim.session.click({ x: 800, y: 450 });
   expect(sim.session.screen).toBe('lobby');
-  sim.session.click(middle(CARDS[card('copycat')]!, center(CARDS[card('copycat')]!)));
+  sim.session.turn(1);
+  sim.session.click(sim.card('copycat'));
   expect(sim.session.game?.id).toBe('copycat');
   sim.session.lobby();
   expect(sim.session.game).toBeNull();
@@ -290,14 +288,19 @@ test('twenty minutes of chaos', () => {
   const seen = new Set<string>();
   const monkey = () => {
     seen.add(session.paused ?? session.screen);
+    if (session.players.length === 2) seen.add(`two ${session.screen}`);
     if (session.screen === 'calibrate') {
       sim.present = true;
       sim.hidden = [];
-      child.target.x = 800;
+      const two = session.players.length === 2;
+      sim.friendHere = two && random() < 0.999;
+      child.target.x = homeOf(0, two ? 2 : 1);
+      sim.friend.target.x = homeOf(1, 2);
       child.target.distance = 2.5;
       child.target.crouch = child.target.lift = 0;
       const arms: [number, number] = session.calibration.step === 'hands' ? [165, 175] : [12, 6];
       child.target.left = child.target.right = arms;
+      sim.friend.target.left = sim.friend.target.right = arms;
       return;
     }
     if (sim.time > next) {
@@ -305,6 +308,7 @@ test('twenty minutes of chaos', () => {
       const r = random();
       restless = random() < 0.3;
       sim.present = random() < 0.9;
+      sim.friendHere = session.players.length === 2 && random() < 0.9;
       sim.hidden = random() < 0.1 ? ['leftWrist', 'rightAnkle'] : [];
       sim.others = random() < 0.2 ? [figure({ x: random() * 1600, ground: 650, torso: 120 })] : [];
       child.target.distance = random() < 0.05 ? 1.4 : 2 + random() * 1.3;
@@ -318,23 +322,25 @@ test('twenty minutes of chaos', () => {
       child.point({ x: random() * 1600, y: random() * 900 });
       if (random() < 0.02) child.jump();
     } else if (session.screen === 'play') bot(sim, 1 / 60);
-    else if (session.screen === 'lobby') child.point(center(CARDS[Math.floor(sim.time / 20) % 8]!));
+    else if (session.screen === 'lobby') child.point(center(session.cards[Math.floor(sim.time / 20) % session.cards.length]!));
     if (session.game) {
       expect(session.left).toBeGreaterThanOrEqual(0);
       expect(session.left).toBeLessThanOrEqual(60);
     }
   };
   sim.run(20 * 60, monkey);
-  expect([...seen].sort()).toEqual(['calibrate', 'close', 'end', 'intro', 'lobby', 'lost', 'parent', 'play']);
+  expect([...seen].sort()).toEqual(['calibrate', 'close', 'end', 'intro', 'lobby', 'lost', 'parent', 'play',
+    'two calibrate', 'two end', 'two intro', 'two lobby', 'two play']);
   // Whatever happened, the game is still playable.
   sim.present = true;
   sim.hidden = [];
   sim.others = [];
+  sim.friendHere = false;
   sim.child.rest();
   sim.child.target.x = 800;
   sim.child.target.distance = 2.5;
   sim.run(3);
-  session.recalibrate();
-  sim.calibrate().choose(center(CARDS[card('goalie')]!));
+  session.setPlayers(1);
+  sim.calibrate().pick('goalie');
   expect(sim.playRound(player())).toBeGreaterThan(5);
 });

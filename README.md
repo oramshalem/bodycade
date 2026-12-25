@@ -13,6 +13,7 @@ Seven 3D games for the living room TV, played with your whole body. A webcam is 
 - **No hardware.** Any laptop with a webcam, connected to a TV.
 - **Private.** The video is processed on your computer and never leaves it. The page's security policy blocks every outgoing request, and a test checks that.
 - **For small children.** Games start with a demo, are chosen by raising a hand, and adapt to how well it goes. No reading needed.
+- **One player or two.** Side by side, in the four games that suit it.
 - **Works offline** once installed.
 
 ## Run it yourself
@@ -37,6 +38,10 @@ Open http://localhost:5173. No camera at hand? Choose **Try it with the keyboard
 
 The seventh is **Bubble Pop**, where you stand inside the camera picture and pop bubbles.
 
+Goalie, Copycat, Floor Is Lava and Bubble Pop can also be played by two at once, each with a score.
+
+![Two players copy the same pose](docs/images/two.jpg)
+
 The first three have endless levels, each faster and denser than the one before. Losing makes the level a little easier. Coins unlock new heroes.
 
 ## How it works
@@ -46,7 +51,7 @@ flowchart LR
   camera[Camera] --> worker[Pose model<br/>in a worker]
   keyboard[Keyboard] --> body[Virtual body]
   test[Test bots] --> body
-  worker --> tracker[Tracker<br/>smooths, follows one player]
+  worker --> tracker[Tracker<br/>smooths, tells players apart]
   body --> tracker
   tracker --> session[Session<br/>gestures, games, screens]
   session --> world[3D view]
@@ -68,7 +73,8 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 1. Clear 2 by 2 metres and stand about 2.5 metres from the camera, visible from head to feet.
 2. Stand still for 2 seconds, then raise both hands.
-3. Hold a hand over a card to choose a game.
+3. Hold a hand over a card to choose a game. The arrow leads to more games.
+4. For two, choose **Two players** and stand side by side. When one leaves, the other goes on alone.
 
 A lock on a card means that the camera did not see the feet. Move back and press C.
 
@@ -77,6 +83,8 @@ A lock on a card means that the camera did not see the feet. Move back and press
 | 1 to 7 | Open a game |
 | Space | Pause and continue |
 | Esc | Back to the games |
+| P | One player or two |
+| ← → | Pages of the lobby |
 | C | Calibrate again |
 | D | Check panel: skeleton, live numbers and thresholds |
 | F | Full screen |
@@ -98,7 +106,8 @@ The game speaks English and Hebrew. It uses the voices installed on the computer
 
 - Tested in Chromium. Firefox and Safari are untested.
 - Gesture thresholds and difficulty were tuned mostly in simulation. The check panel (D) has sliders for them, and a 30 second test of the detection.
-- One player at a time. Other people in the picture are ignored.
+- Up to two players. The model looks for two people, so a third one in the picture can take a place.
+- The train, dino and space games are for one, and so is the keyboard.
 
 ## Credits
 

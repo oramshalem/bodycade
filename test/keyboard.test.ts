@@ -71,7 +71,7 @@ test('the mouse saves balls', () => {
   const { session, keys, until, hold } = open(5);
   const game = session.game as Goalie;
   until(() => session.screen === 'end', 90, () => {
-    const { ball } = game;
+    const ball = game.balls[0];
     if (ball) keys.point(ball.target);
     const away = ball ? ball.target.x - session.player.joints.leftHip!.x : 0;
     hold('ArrowRight', away > 100);

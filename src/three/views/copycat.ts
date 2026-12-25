@@ -1,9 +1,11 @@
-import { CylinderGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, Vector3 } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SpotLight, Vector3 } from 'three';
 import { figure, trunk, type Joints } from '../../figure';
-import { ANIMAL_X, CHILD_X, POSES, type Copycat, type PoseCard } from '../../games/copycat';
+import { PLAYER_COLORS } from '../../players';
+import { PLACES, POSES, type Copycat, type PoseCard } from '../../games/copycat';
 import { HEROES } from '../../heroes';
 import type { Session } from '../../session';
 import type { PlayerState } from '../../tracking';
+import { Cast } from '../cast';
 import { Character } from '../character';
 import { gradient, type HeadName, type Models } from '../models';
 import { toWorld } from '../space';
@@ -14,9 +16,12 @@ const TORSO = 150;
 /** Seconds. */
 const TURN = 0.45;
 
-/** Two spotlights on a stage: the animal and the child, facing us. */
+/** Spotlights on a stage: the animal and the players, facing us. */
 export class CopycatView extends View {
-  private child: Character;
+  private cast: Cast;
+  /** The lit places, for one and for two. */
+  private sets: Group[];
+  private animalX = 0;
   private animals = new Map<HeadName, Character>();
   /** Turns the animal around while the next one comes in. */
   private turnedAt = -Infinity;
@@ -31,18 +36,23 @@ export class CopycatView extends View {
     floor.position.set(0, floorY - 0.3, -8);
     floor.receiveShadow = true;
     this.scene.add(floor);
-    for (const [x, color] of [[ANIMAL_X, '#ff9a5a'], [CHILD_X, '#5ad1ff']] as const) {
-      const at = toWorld({ x, y: 0 });
-      const disc = new Mesh(new CylinderGeometry(1.9, 2.05, 0.3, 48), new MeshStandardMaterial({ color, roughness: 0.4 }));
-      disc.position.set(at.x, floorY - 0.15, 0);
-      disc.receiveShadow = true;
-      const spot = new SpotLight('#fff2d0', 160, 30, 0.3, 0.6);
-      spot.position.set(at.x * 0.7, 9, 7);
-      spot.target.position.set(at.x, -1, 0);
-      this.scene.add(disc, spot, spot.target);
-    }
-    this.child = new Character(models, { head: 'kid' });
-    this.scene.add(this.child);
+    this.sets = PLACES.map(({ animal, children }) => {
+      const set = new Group();
+      const colors = children.length > 1 ? PLAYER_COLORS : ['#5ad1ff'];
+      for (const [x, color] of [[animal, '#ffd44d'], ...children.map((x, i) => [x, colors[i]!])] as [number, string][]) {
+        const at = toWorld({ x, y: 0 });
+        const disc = new Mesh(new CylinderGeometry(1.9, 2.05, 0.3, 48), new MeshStandardMaterial({ color, roughness: 0.4 }));
+        disc.position.set(at.x, floorY - 0.15, 0);
+        disc.receiveShadow = true;
+        const spot = new SpotLight('#fff2d0', 160, 30, 0.3, 0.6);
+        spot.position.set(at.x * 0.7, 9, 7);
+        spot.target.position.set(at.x, -1, 0);
+        set.add(disc, spot, spot.target);
+      }
+      this.scene.add(set);
+      return set;
+    });
+    this.cast = new Cast(models, this.scene);
     for (const { animal } of POSES) {
       const character = new Character(models, { head: animal, ...HEROES.find((h) => h.head === animal)!.colors });
       this.animals.set(animal, character);
@@ -51,16 +61,21 @@ export class CopycatView extends View {
   }
 
   update(session: Session, clock: number) {
-    if (session.screen === 'intro') return this.demo(session.elapsed, clock);
+    const demo = session.screen === 'intro';
+    const players = demo ? 1 : session.players.length;
+    const { animal, children } = PLACES[players - 1]!;
+    this.sets.forEach((set, i) => (set.visible = i === players - 1));
+    this.animalX = animal;
+    if (demo) return this.demo(session.elapsed, clock);
     this.showAnimal((session.game as Copycat).pose, clock);
-    this.showChild(session.player);
+    this.cast.of(players).forEach((child, who) => showChild(child, session.players[who]!, children[who]!));
   }
 
   private demo(t: number, clock: number) {
     const pose = POSES[t < 2 ? 1 : 0]!;
     this.showAnimal(pose, clock);
     const copying = t % 2 > 0.7;
-    this.child.pose(figure({ x: CHILD_X, ground: GROUND, torso: TORSO, ...(copying && pose.move) }), TORSO);
+    this.cast.of(1)[0]!.pose(figure({ x: PLACES[0]!.children[0]!, ground: GROUND, torso: TORSO, ...(copying && pose.move) }), TORSO);
   }
 
   private showAnimal(pose: PoseCard | null, clock: number) {
@@ -75,27 +90,28 @@ export class CopycatView extends View {
       // Rests between poses, so a new one is easy to notice.
       const move = pose?.move ?? {};
       const ground = GROUND - Math.abs(Math.sin(clock * 3)) * (pose ? 0 : 12);
-      character.pose(figure({ x: ANIMAL_X, ground, torso: TORSO, ...move }), TORSO);
-      const pivot = toWorld({ x: ANIMAL_X, y: 0 }).x;
+      character.pose(figure({ x: this.animalX, ground, torso: TORSO, ...move }), TORSO);
+      const pivot = toWorld({ x: this.animalX, y: 0 }).x;
       character.rotation.y = angle;
       character.position.copy(new Vector3(pivot - Math.cos(angle) * pivot, 0, Math.sin(angle) * pivot));
     }
   }
 
-  /** Same spot and size for every child, wherever they stand. */
-  private showChild({ joints, torso }: PlayerState) {
-    const body = trunk(joints);
-    this.child.visible = !!body;
-    if (!body) return;
-    const scale = TORSO / torso;
-    const { leftAnkle, rightAnkle } = joints;
-    const feet = leftAnkle && rightAnkle ? Math.max(leftAnkle.y, rightAnkle.y) : body.hips.y + 1.4 * torso;
-    const moved = Object.fromEntries(
-      Object.entries(joints).map(([name, p]) => [
-        name,
-        { x: CHILD_X + (p.x - body.hips.x) * scale, y: GROUND + (p.y - feet) * scale },
-      ]),
-    ) as Joints;
-    this.child.pose(moved, TORSO);
-  }
+}
+
+/** Same spot and size for every child, wherever they stand. */
+function showChild(child: Character, { joints, torso }: PlayerState, x: number) {
+  const body = trunk(joints);
+  child.visible = !!body;
+  if (!body) return;
+  const scale = TORSO / torso;
+  const { leftAnkle, rightAnkle } = joints;
+  const feet = leftAnkle && rightAnkle ? Math.max(leftAnkle.y, rightAnkle.y) : body.hips.y + 1.4 * torso;
+  const moved = Object.fromEntries(
+    Object.entries(joints).map(([name, p]) => [
+      name,
+      { x: x + (p.x - body.hips.x) * scale, y: GROUND + (p.y - feet) * scale },
+    ]),
+  ) as Joints;
+  child.pose(moved, TORSO);
 }

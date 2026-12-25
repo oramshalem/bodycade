@@ -17,7 +17,7 @@ const make = {
 function build(game: Trains | Dino | Space, level: number, seed: number) {
   const random = seeded(seed);
   game.prepare(level, random);
-  game.start({ random, play: silent, say() {}, tuning: DEFAULT_TUNING, pace: new Pace(), feet: true });
+  game.start({ random, play: silent, say() {}, tuning: DEFAULT_TUNING, pace: new Pace(), feet: true, players: 1 });
   return game.run;
 }
 

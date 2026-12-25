@@ -12,7 +12,9 @@ Before a pull request, run `npm test` and `npm run test:browser`.
 4. **Texts**: a title and an opening line in every file in `src/i18n/`.
 5. **Tests**: teach `player()` in `test/sim.ts` to play it.
 
-The lobby has eight cards, and all are taken. An eighth game also needs a place in `CARDS` (`src/session.ts`).
+The lobby finds a place for it by itself, on another page when needed (`src/lobby.ts`).
+
+`update` receives an array of players. For a game that two can play together, set `duo` to true, keep the state of each player apart, and pass `who` to `hit`. `test/two.test.ts` then plays it with two bots.
 
 ## Adding a language
 

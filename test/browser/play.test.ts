@@ -1,7 +1,10 @@
 import { chromium, type Browser } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { CARDS, END_BUTTONS } from '../../src/session';
+import { createGames } from '../../src/games';
+import { lobbyCards } from '../../src/lobby';
+import { homeOf } from '../../src/stage';
+import { END_BUTTONS } from '../../src/session';
 import { Child, toPose } from '../../src/virtual';
 
 // The built game in a real browser. Only the pose model is replaced, by a
@@ -49,19 +52,23 @@ async function open(start = '#begin:enabled') {
   await page.evaluate(() => Object.assign(window, { child: new BroadcastChannel('child') }));
   await page.click(start);
   const child = new Child();
+  const friend = new Child();
+  const people = [child];
   let think = () => {};
   let last = performance.now();
   const timer = setInterval(() => {
     const now = performance.now();
     think();
-    child.move((now - last) / 1000);
+    for (const one of people) one.move((now - last) / 1000);
     last = now;
-    const poses = [toPose(child.joints)];
+    const poses = people.map((one) => toPose(one.joints));
     page.evaluate((p) => (window as unknown as { child: BroadcastChannel }).child.postMessage(p), poses).catch(() => {});
   }, 33);
   return {
     page,
     child,
+    friend,
+    people,
     problems,
     think: (next: () => void) => (think = next),
     shot: (name: string) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null),
@@ -79,15 +86,28 @@ const center = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x 
 const reach = (p: Player, screen: string) =>
   p.page.waitForSelector(`#stage[data-screen="${screen}"]`, { timeout: 150_000 });
 
-async function toLobby(p: Player) {
+async function toLobby(p: Player, people = [p.child]) {
   await p.shot('calibrate');
   await p.page.waitForTimeout(3000);
-  p.child.target.left = p.child.target.right = [165, 175];
+  for (const { target } of people) target.left = target.right = [165, 175];
   await reach(p, 'lobby');
-  p.child.rest();
+  for (const one of people) one.rest();
 }
 
-async function pick(p: Player, at: { x: number; y: number }) {
+/** Chooses a game by hand. */
+async function pick(p: Player, index: number, games = createGames()) {
+  const { id } = games[index]!;
+  for (let page = 0; ; page++) {
+    const cards = lobbyCards(games, page, true);
+    const card = cards.find((c) => c.id === id);
+    if (card) return press(p, center(card));
+    const next = cards.find((c) => c.id === 'next')!;
+    p.think(() => p.child.point(center(next)));
+    await p.page.waitForSelector(`#stage[data-page="${page + 1}"]`, { timeout: 150_000 });
+  }
+}
+
+async function press(p: Player, at: { x: number; y: number }) {
   p.think(() => p.child.point(at));
   await reach(p, 'intro');
   p.think(() => {});
@@ -107,7 +127,7 @@ test.each([0, 1, 2, 3, 4, 5, 6])('game %i runs from calibration to a pause', asy
   const p = await open();
   await toLobby(p);
   await p.shot('lobby');
-  await pick(p, center(CARDS[i]!));
+  await pick(p, i);
   await p.page.waitForTimeout(1500);
   await p.shot(`demo-${i}`);
   await reach(p, 'play');
@@ -115,6 +135,25 @@ test.each([0, 1, 2, 3, 4, 5, 6])('game %i runs from calibration to a pause', asy
   await p.page.waitForTimeout(7000);
   await p.shot(`play-${i}`);
   await p.page.keyboard.press('Space');
+  await reach(p, 'paused');
+  expect(p.problems).toEqual([]);
+  await p.close();
+}, 240_000);
+
+test('two play together', async () => {
+  const p = await open();
+  await toLobby(p);
+  await p.page.keyboard.press('KeyP');
+  await reach(p, 'calibrate');
+  p.people.push(p.friend);
+  [p.child, p.friend].forEach((one, who) => (one.x = one.target.x = homeOf(who, 2)));
+  await toLobby(p, [p.child, p.friend]);
+  await p.shot('lobby-two');
+  await pick(p, 2, createGames().filter((g) => g.duo));
+  await reach(p, 'play');
+  await p.page.waitForTimeout(5000);
+  await p.shot('play-two');
+  p.people.pop();
   await reach(p, 'paused');
   expect(p.problems).toEqual([]);
   await p.close();
@@ -172,7 +211,7 @@ test('Hebrew runs from right to left', async () => {
 test('a whole round saves a score and starts again by hand', async () => {
   const p = await open();
   await toLobby(p);
-  await pick(p, center(CARDS[3]!));
+  await pick(p, 3);
   await reach(p, 'play');
   wave(p);
   await p.page.waitForSelector('#stage[data-screen="end"]', { timeout: 300_000 });
@@ -181,7 +220,7 @@ test('a whole round saves a score and starts again by hand', async () => {
   await p.page.waitForTimeout(700);
   await p.shot('end');
   expect(Number(await p.page.evaluate(() => localStorage.getItem('best.bubbles')))).toBeGreaterThan(5);
-  await pick(p, center(END_BUTTONS[0]!));
+  await press(p, center(END_BUTTONS[0]!));
   expect(p.problems).toEqual([]);
   await p.close();
 }, 400_000);

@@ -49,6 +49,22 @@ test.each([0, 1, 2, 3, 4, 5, 6])('game %i draws a whole session in 3D', (i) => {
   expect(shown.size).toBe(4);
 });
 
+test.each(['bubbles', 'lava', 'goalie', 'copycat'] as const)('%s draws a whole session for two', (id) => {
+  const sim = new Sim({ seed: 2 });
+  for (const picture of [video, { videoWidth: 0, videoHeight: 0 } as HTMLVideoElement]) {
+    const views = new Views(models, sim.session, picture);
+    let frame = 0;
+    sim.onFrame = () => {
+      const view = views.show(sim.time);
+      if (frame++ % 20 === 0) check(view);
+    };
+    sim.invite().pick(id);
+    sim.playRound(player());
+    sim.run(1);
+    sim.session.lobby();
+  }
+});
+
 test('the bubble under the hand is drawn under the hand', () => {
   const sim = new Sim({ seed: 1 }).calibrate();
   const views = new Views(models, sim.session, video);

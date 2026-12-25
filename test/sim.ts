@@ -1,6 +1,7 @@
 import type { Sound } from '../src/audio';
 import { t, type LineId } from '../src/i18n';
 import type { ArmAngles, JointName, Joints } from '../src/figure';
+import type { Game } from '../src/games/game';
 import type { Bubbles } from '../src/games/bubbles';
 import type { Copycat } from '../src/games/copycat';
 import type { Goalie } from '../src/games/goalie';
@@ -10,7 +11,8 @@ import type { Space } from '../src/games/space';
 import type { Trains, Dino } from '../src/games/runner';
 import type { Pose } from '../src/pose/protocol';
 import { Session } from '../src/session';
-import { clamp, type Point } from '../src/stage';
+import type { Card } from '../src/lobby';
+import { clamp, homeOf, type Point } from '../src/stage';
 import { DEFAULT_TUNING } from '../src/tuning';
 import { Screens } from '../src/ui/screens';
 import { ASPECT, Child, REST, toPose } from '../src/virtual';
@@ -42,6 +44,9 @@ export type Bot = (sim: Sim, dt: number) => void;
 export class Sim {
   readonly random: () => number;
   readonly child = new Child();
+  /** Plays on the right once `invite` was called. */
+  readonly friend = new Child();
+  friendHere = false;
   /** Other people in the picture. */
   others: Joints[] = [];
   hidden: JointName[] = [];
@@ -85,12 +90,14 @@ export class Sim {
     this.time += FRAME;
     bot?.(this, FRAME);
     this.child.move(FRAME);
+    this.friend.move(FRAME);
     const { fps, latency, noise, dropout } = this.options;
     if (this.time >= this.nextDetection) {
       this.nextDetection = this.time + 1 / fps;
       const shake = () => this.gaussian() * noise * this.child.torso;
       const seen = this.present && this.random() >= dropout;
       const poses = this.others.map((o) => toPose(o, [], shake));
+      if (this.friendHere && this.random() >= dropout) poses.push(toPose(this.friend.joints, [], shake));
       if (seen) poses.push(toPose(this.child.joints, this.hidden, shake));
       this.onTheWay.push({ at: this.time + latency, poses });
     }
@@ -118,11 +125,37 @@ export class Sim {
   }
 
   calibrate() {
-    this.until(() => this.session.calibration.step === 'hands', 15);
-    this.child.target.left = this.child.target.right = [165, 175];
+    const all = this.friendHere ? [this.child, this.friend] : [this.child];
+    this.until(() => this.session.calibrations.every((c) => c.stance), 15);
+    for (const { target } of all) target.left = target.right = [165, 175];
     this.until(() => this.session.screen === 'lobby', 5);
-    this.child.rest();
+    for (const child of all) child.rest();
     return this.run(1);
+  }
+
+  /** A friend joins, and both stand in place. */
+  invite() {
+    this.friendHere = true;
+    this.child.x = this.child.target.x = homeOf(0, 2);
+    this.friend.x = this.friend.target.x = homeOf(1, 2);
+    this.session.setPlayers(2);
+    return this.calibrate();
+  }
+
+  card(id: Card['id']) {
+    const card = this.session.cards.find((c) => c.id === id);
+    if (!card) throw new Error(`no ${id} card on this page`);
+    return { x: card.x + card.w / 2, y: card.y + card.h / 2 };
+  }
+
+  /** Opens a game by hand, and changes pages on the way. */
+  pick(id: Game['id'], side?: 'left' | 'right') {
+    while (!this.session.cards.some((c) => c.id === id)) {
+      const { page } = this.session;
+      const way = this.session.cards.some((c) => c.id === 'next') ? 'next' : 'previous';
+      this.until(() => this.session.page !== page, 6, () => this.child.point(this.card(way), side));
+    }
+    return this.choose(this.card(id), side);
   }
 
   /** Points at a button until it is chosen, then rests. */
@@ -137,7 +170,9 @@ export class Sim {
     this.until(() => this.session.screen === 'play', 15);
     this.until(() => this.session.screen === 'end', 90, bot);
     this.child.rest();
-    this.child.target.x = 800;
+    this.friend.rest();
+    this.child.target.x = homeOf(0, this.session.players.length);
+    this.friend.target.x = homeOf(1, 2);
     return this.session.game!.getScore();
   }
 }
@@ -154,7 +189,7 @@ const fakeCanvas = new Proxy({} as Record<string, unknown>, {
 }) as unknown as CanvasRenderingContext2D;
 
 /** Children who understand each game but are late, sloppy, and sometimes miss. */
-export function player(skill = 0.85): Bot {
+export function player(skill = 0.85, who: 0 | 1 = 0): Bot {
   let plan: { about: unknown; at: number; willTry: boolean; sloppy: number } | null = null;
   const react = (sim: Sim, about: unknown, delay: number) => {
     if (!plan || plan.about !== about) {
@@ -165,7 +200,8 @@ export function player(skill = 0.85): Bot {
     return willTry && sim.time >= at ? plan : null;
   };
   return (sim) => {
-    const { child, session } = sim;
+    const { session } = sim;
+    const child = who ? sim.friend : sim.child;
     const { game } = session;
     if (game?.id === 'trains' || game?.id === 'dino') {
       const run: LaneRun = (game as Trains | Dino).run;
@@ -190,7 +226,7 @@ export function player(skill = 0.85): Bot {
       const { bubbles } = game as Bubbles;
       for (const side of ['left', 'right'] as const) {
         const mine = bubbles
-          .filter((b) => (side === 'left') === b.x < child.x && b.y < child.joints.leftHip.y)
+          .filter((b) => (side === 'left') === b.x < child.x && Math.abs(b.x - child.x) < 1.7 * child.torso && b.y < child.joints.leftHip.y)
           .sort((a, b) => a.y - b.y)[0];
         if (mine) child.reach(side, mine);
         else child.target[side] = REST;
@@ -205,7 +241,7 @@ export function player(skill = 0.85): Bot {
       if (next.kind === 'duck') child.target.crouch = go ? 0.65 : 0;
       else if (go && sim.time - go.at < 0.1) child.jump(0.4 + go.sloppy * 0.1);
     } else if (game?.id === 'goalie') {
-      const { ball } = game as Goalie;
+      const ball = (game as Goalie).balls[who];
       const go = ball && !ball.result && react(sim, ball, 0.45);
       if (!go) return child.rest();
       const side = ball.target.x < child.x ? 'left' : 'right';

@@ -5,7 +5,7 @@ import { figure } from '../../figure';
 import type { Ball, Goalie } from '../../games/goalie';
 import type { Session } from '../../session';
 import { clamp } from '../../stage';
-import { Character } from '../character';
+import { Cast } from '../cast';
 import { gradient, paintTexture, type Models } from '../models';
 import { UNIT, coverAt, toWorld } from '../space';
 import { View } from './view';
@@ -13,11 +13,11 @@ import { View } from './view';
 const KICK_Z = -34;
 const SOLE = 0.135;
 
-/** From inside the goal: the child's back, the field, and the ball coming in. */
+/** From inside the goal: the backs of the players, the field, and the balls coming in. */
 export class GoalieView extends View {
-  private keeper: Character;
+  private cast: Cast;
   private field = new Group();
-  private ball: Group;
+  private balls: Group[];
   private gold: MeshStandardMaterial;
   private white: MeshStandardMaterial;
   private clouds: Group[] = [];
@@ -25,14 +25,14 @@ export class GoalieView extends View {
   constructor(models: Models) {
     super(gradient('#4fb2f2', '#d8f1ff'));
     this.light(-6, 12, 9);
-    this.keeper = new Character(models, { head: 'kid', back: true });
-    this.ball = models.get('football');
-    const skin = (this.ball.children as Mesh[]).find((m) => (m.material as MeshStandardMaterial).name === 'white')!;
+    this.cast = new Cast(models, this.scene, { back: true });
+    this.balls = [0, 1].map(() => models.get('football'));
+    const skin = (this.balls[0]!.children as Mesh[]).find((m) => (m.material as MeshStandardMaterial).name === 'white')!;
     this.white = skin.material as MeshStandardMaterial;
     this.gold = new MeshStandardMaterial({ color: '#ffc531', metalness: 0.7, roughness: 0.25, emissive: '#7a5200' });
     this.buildField(models);
     this.buildGoal();
-    this.scene.add(this.keeper, this.ball, this.field);
+    this.scene.add(...this.balls, this.field);
   }
 
   private buildField(models: Models) {
@@ -100,14 +100,13 @@ export class GoalieView extends View {
   update(session: Session, clock: number) {
     this.clouds.forEach((c, i) => (c.position.x = ((i * 15 + clock * 0.4) % 75) - 37));
     if (session.screen === 'intro') return this.demo(session.elapsed);
-    const { player } = session;
-    this.keeper.pose(player.joints, player.torso);
-    const { leftAnkle, rightAnkle } = player.joints;
-    // The grass is where the child stands, and doesn't follow their jumps.
-    if (leftAnkle && rightAnkle && !player.jumping) {
-      this.stand(toWorld({ x: 0, y: Math.max(leftAnkle.y, rightAnkle.y) }).y - (SOLE * player.torso) / UNIT, 0.05);
-    }
-    this.fly((session.game as Goalie).ball);
+    const { players } = session;
+    this.cast.of(players.length).forEach((keeper, who) => keeper.pose(players[who]!.joints, players[who]!.torso));
+    // The grass is where the closest one stands, and doesn't follow their jumps.
+    const soles = players.flatMap(({ joints: { leftAnkle, rightAnkle }, torso, jumping }) =>
+      leftAnkle && rightAnkle && !jumping ? [Math.max(leftAnkle.y, rightAnkle.y) + SOLE * torso] : []);
+    if (soles.length === players.length) this.stand(toWorld({ x: 0, y: Math.max(...soles) }).y, 0.05);
+    this.balls.forEach((_, i) => this.fly((session.game as Goalie).balls[i] ?? null, i));
   }
 
   private stand(y: number, ease = 1) {
@@ -123,14 +122,16 @@ export class GoalieView extends View {
     const joints = figure({
       x: 800 + side * stretch * 60, ground: 800, torso: 150, ...(side > 0 ? { right: arm } : { left: arm }),
     });
-    this.keeper.pose(joints, 150);
+    this.cast.of(1)[0]!.pose(joints, 150);
     this.stand(toWorld({ x: 0, y: 800 }).y - SOLE * 1.5);
     const target = { x: 800 + side * 270, y: 340 };
     this.fly({ target, r: 52, t: phase, flight: 1.4, gold: false, result: phase > 1.4 ? 'saved' : null });
+    this.fly(null, 1);
   }
 
-  private fly(ball: Ball | null) {
-    this.ball.visible = !!ball;
+  private fly(ball: Ball | null, index = 0) {
+    const model = this.balls[index]!;
+    model.visible = !!ball;
     if (!ball) return;
     const r = ball.r / UNIT;
     const to = toWorld(ball.target);
@@ -145,10 +146,10 @@ export class GoalieView extends View {
       at.z -= after * 16;
       at.y += after * 5 - after * after * 7;
     } else if (p > 1) at.z += after * 14; // Into the net, past the camera.
-    this.ball.position.copy(at);
-    this.ball.rotation.set(ball.t * 7, ball.t * 3, 0);
-    this.ball.scale.setScalar(r);
-    for (const mesh of this.ball.children as Mesh[]) {
+    model.position.copy(at);
+    model.rotation.set(ball.t * 7, ball.t * 3, 0);
+    model.scale.setScalar(r);
+    for (const mesh of model.children as Mesh[]) {
       if (mesh.material === this.white || mesh.material === this.gold) mesh.material = ball.gold ? this.gold : this.white;
     }
   }

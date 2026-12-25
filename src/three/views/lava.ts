@@ -1,7 +1,7 @@
 import { Fog, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, Quaternion, Vector3, type Texture } from 'three';
 import type { Lava, Obstacle } from '../../games/lava';
 import type { Session } from '../../session';
-import { Character } from '../character';
+import { Cast } from '../cast';
 import { heroPose, running } from '../hero';
 import { gradient, paintTexture, type Crowd, type Models } from '../models';
 import { View } from './view';
@@ -11,10 +11,12 @@ const SPEED = 8;
 const PATH = { from: 7, count: 48 };
 const SPIKES = { count: 26, gap: 4 };
 const SOLE = 0.135;
+/** Where the runners are, and how wide the way is, for one and for two. */
+const LAYOUT = [{ x: [0], wide: 1 }, { x: [-1.25, 1.25], wide: 1.6 }];
 
-/** Seen from behind the runner, with everything coming closer. */
+/** Seen from behind the runners, with everything coming closer. */
 export class LavaView extends View {
-  private runner: Character;
+  private cast: Cast;
   private path: Crowd;
   private spikes: Crowd;
   private lava: Texture;
@@ -31,8 +33,7 @@ export class LavaView extends View {
     const glow = new PointLight('#ff6a1f', 60, 30);
     glow.position.set(0, -1.5, -4);
 
-    this.runner = new Character(models, { head: 'kid', shirt: '#35c48b', back: true });
-    this.runner.position.y = SOLE;
+    this.cast = new Cast(models, this.scene, { shirt: '#35c48b', back: true });
     this.path = models.many('bridge', PATH.count);
     this.spikes = models.many('spike', SPIKES.count);
     this.lava = paintTexture(128, 128, lavaColor);
@@ -46,13 +47,13 @@ export class LavaView extends View {
     const volcano = models.get('volcano');
     volcano.scale.setScalar(15);
     volcano.position.set(-15, -3, -58);
-    this.scene.add(glow, this.runner, this.path, this.spikes, sea, volcano);
+    this.scene.add(glow, this.path, this.spikes, sea, volcano);
   }
 
   update(session: Session) {
     if (session.screen === 'intro') return this.demo(session.elapsed);
     const game = session.game as Lava;
-    this.show(game.time, game.obstacles, game.runner(session.player));
+    this.show(game.time, game.obstacles, session.players.map((player, who) => game.runner(player, who)));
   }
 
   private demo(t: number) {
@@ -60,12 +61,18 @@ export class LavaView extends View {
     const local = (t % 2) - 1;
     const move = Math.abs(local) < 0.45 ? Math.cos((local / 0.45) * (Math.PI / 2)) : 0;
     const at = t - local;
-    this.show(t, [{ kind, at }], kind === 'jump' ? { jump: move * 1.1, crouch: 0 } : { jump: 0, crouch: move * 0.75 });
+    this.show(t, [{ kind, at }], [kind === 'jump' ? { jump: move * 1.1, crouch: 0 } : { jump: 0, crouch: move * 0.75 }]);
   }
 
-  private show(time: number, obstacles: Pick<Obstacle, 'kind' | 'at'>[], move: { jump: number; crouch: number }) {
-    const joints = move.jump ? heroPose({ left: [28, -25], right: [28, -25], ...move }) : running(time, 12, move);
-    this.runner.pose(joints, 100);
+  private show(time: number, obstacles: Pick<Obstacle, 'kind' | 'at'>[], moves: { jump: number; crouch: number }[]) {
+    const { x, wide } = LAYOUT[moves.length - 1]!;
+    this.cast.of(moves.length).forEach((runner, who) => {
+      const move = moves[who]!;
+      const joints = move.jump ? heroPose({ left: [28, -25], right: [28, -25], ...move }) : running(time, 12, move);
+      runner.pose(joints, 100);
+      runner.position.set(x[who]!, SOLE, 0);
+    });
+    this.path.scale.x = wide;
 
     const moved = time * SPEED;
     for (let i = 0; i < PATH.count; i++) {
@@ -87,7 +94,9 @@ export class LavaView extends View {
       pool.forEach((gate, i) => {
         const o = near[i];
         gate.visible = !!o;
-        if (o) gate.position.z = (time - o.at) * SPEED;
+        if (!o) return;
+        gate.position.z = (time - o.at) * SPEED;
+        gate.scale.x = GATE_WIDTH[kind] * wide;
       });
     }
   }
@@ -95,12 +104,14 @@ export class LavaView extends View {
   private gate(kind: Obstacle['kind']): Group {
     const gate = this.models.get(kind === 'jump' ? 'rock' : 'branch');
     // The log passes just over a crouching head.
-    if (kind === 'jump') gate.scale.set(2.3, 1.15, 1.2);
-    else gate.scale.set(0.95, 1.75, 1);
+    if (kind === 'jump') gate.scale.set(1, 1.15, 1.2);
+    else gate.scale.set(1, 1.75, 1);
     this.scene.add(gate);
     return gate;
   }
 }
+
+const GATE_WIDTH: Record<Obstacle['kind'], number> = { jump: 2.3, duck: 0.95 };
 
 const still = new Quaternion();
 const place = (x: number, y: number, z: number, scale = 1) =>

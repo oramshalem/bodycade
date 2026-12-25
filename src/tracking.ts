@@ -36,6 +36,8 @@ const MAX_EXTRAPOLATION = 0.05;
 /** The model still guesses well slightly outside the picture. */
 const EDGE = 0.1;
 const HAND_SWITCH = 0.15;
+/** How long someone hidden is believed to keep walking. */
+const MAX_COASTING = 1;
 
 /** One Euro filter: smooths strongly at rest and lightly during fast movement. */
 export class OneEuro {
@@ -60,12 +62,21 @@ interface Track extends Point {
   at: number;
 }
 
+/** One person in one detection. */
+export interface Body {
+  joints: Joints;
+  hips: Point;
+  torso: number;
+}
+
 /** Turns raw detections into one steady player. All times are in seconds. */
 export class Tracker {
   gestures: Gestures | null = null;
   private tracks = new Map<JointName, Track>();
   private lastSeen = -Infinity;
-  private lastBody: { hips: Point; torso: number } | null = null;
+  private lastBody: Body | null = null;
+  /** Across the stage, in pixels a second. */
+  private pace = 0;
   private calibratedTorso = Infinity;
   private pointer: 'left' | 'right' = 'right';
 
@@ -76,59 +87,55 @@ export class Tracker {
     this.gestures = new Gestures({ ...stance }, this.tuning);
   }
 
-  /** Forgets the player, so the next calibration can choose anyone. */
-  reset() {
-    this.gestures = null;
-    this.calibratedTorso = Infinity;
-    this.forget();
-  }
-
   private forget() {
     this.tracks.clear();
     this.lastBody = null;
+    this.pace = 0;
     this.lastSeen = -Infinity;
   }
 
-  detect(poses: Pose[], aspect: number, now: number) {
-    const returning = this.lastBody && now - this.lastSeen > LOST_AFTER;
-    if (returning) this.forget();
-    const joints = this.choose(poses.map((pose) => visibleJoints(pose, aspect)), now);
-    if (!joints) return;
-    const body = trunk(joints)!;
+  knows(now: number) {
+    return !!this.lastBody && this.seen(now);
+  }
+
+  seen(now: number) {
+    return now - this.lastSeen <= LOST_AFTER;
+  }
+
+  /** Where the known player should be by now, across the stage. */
+  expectedX(now: number) {
+    return this.lastBody!.hips.x + this.pace * Math.min(now - this.lastSeen, MAX_COASTING);
+  }
+
+  /** How unlikely it is that this body is the known player. */
+  distanceTo({ hips, torso }: Body, now: number): number {
+    const last = this.lastBody!;
+    const ratio = torso / last.torso;
+    const away = distance(hips, { x: this.expectedX(now), y: last.hips.y });
+    // A sibling is usually too far from the last position, or another size.
+    if (away > last.torso * (1 + 3 * (now - this.lastSeen)) || ratio < 0.6 || ratio > 1.6) return Infinity;
+    return away + Math.abs(Math.log(ratio)) * last.torso;
+  }
+
+  /** Takes the body that was found to be this player. */
+  detect(body: Body, now: number) {
+    const { joints } = body;
+    if (this.lastBody && !this.seen(now)) this.forget();
     // After an absence the child may stand elsewhere, so start from there.
     if (!this.lastBody && this.gestures) {
       this.gestures = new Gestures(stanceOf(joints)!, this.tuning);
     }
     const dt = Number.isFinite(this.lastSeen) ? now - this.lastSeen : 0;
     this.lastSeen = now;
-    this.lastBody = { hips: body.hips, torso: body.length };
+    if (this.lastBody && dt > 0) {
+      this.pace += ((body.hips.x - this.lastBody.hips.x) / dt - this.pace) * (1 - Math.exp(-dt / 0.12));
+    }
+    this.lastBody = body;
     for (const name of NAMES) {
       const p = joints[name];
       if (p) this.follow(name, p, now);
     }
     this.gestures?.update(this.positions(now, false), dt);
-  }
-
-  private choose(people: Joints[], now: number): Joints | null {
-    let best: Joints | null = null;
-    let bestCost = Infinity;
-    for (const joints of people) {
-      const body = trunk(joints);
-      if (!body || !body.length) continue;
-      let cost = -body.length; // With nobody to follow, the biggest is the closest.
-      if (this.lastBody) {
-        const { hips, torso } = this.lastBody;
-        const ratio = body.length / torso;
-        cost = distance(body.hips, hips);
-        // A sibling is usually too far from the last position, or another size.
-        if (cost > torso * (1 + 3 * (now - this.lastSeen)) || ratio < 0.6 || ratio > 1.6) continue;
-      }
-      if (cost < bestCost) {
-        best = joints;
-        bestCost = cost;
-      }
-    }
-    return best;
   }
 
   private follow(name: JointName, p: Point, now: number) {
@@ -168,7 +175,7 @@ export class Tracker {
       right: palm(joints.rightElbow, joints.rightWrist),
     };
     return {
-      visible: now - this.lastSeen <= LOST_AFTER,
+      visible: this.seen(now),
       joints,
       torso,
       jumping: g?.jumping ?? false,
@@ -188,6 +195,15 @@ export class Tracker {
     const hand = hands[this.pointer];
     return hand && handToStage(hand, chest, torso, STAGE);
   }
+}
+
+/** Everyone in the picture whose body can be measured. */
+export function bodiesIn(poses: Pose[], aspect: number): Body[] {
+  return poses.flatMap((pose) => {
+    const joints = visibleJoints(pose, aspect);
+    const body = trunk(joints);
+    return body?.length ? [{ joints, hips: body.hips, torso: body.length }] : [];
+  });
 }
 
 function visibleJoints(pose: Pose, aspect: number): Joints {

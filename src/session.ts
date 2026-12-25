@@ -1,13 +1,15 @@
 import type { AudioOut } from './audio';
-import { Calibration, type Hint } from './calibration';
+import type { Calibration, Hint } from './calibration';
 import { createGames } from './games';
 import { Pace, type Game } from './games/game';
 import { LevelGame } from './games/level';
 import { rtl, type LineId } from './i18n';
 import { HEROES, unlocked, type Hero } from './heroes';
+import { lobbyCards, pagesOf, type Card } from './lobby';
+import { Players } from './players';
 import type { Pose } from './pose/protocol';
 import { contains, type Point, type Rect } from './stage';
-import { Tracker, type PlayerState } from './tracking';
+import type { PlayerState } from './tracking';
 import type { Tuning } from './tuning';
 
 export type Screen = 'calibrate' | 'lobby' | 'intro' | 'play' | 'end';
@@ -28,19 +30,13 @@ const ROUNDS_BEFORE_WATER = 3;
 /** A new screen ignores hands briefly, so a raised hand doesn't pick at once. */
 const SETTLE = 0.8;
 const REPEAT_LINE = 6;
+/** One of two who waits this long for the other goes on alone. */
+const WAIT_FOR_OTHER = 12;
 
 const HINT_LINES: Record<Hint, LineId> = {
   enter: 'enter', back: 'back', forward: 'forward', left: 'side', right: 'side',
 };
 
-/** One for each game, and the last one changes the hero. */
-export const CARDS: Rect[] = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
-  x: 31 + (rtl ? 3 - (i % 4) : i % 4) * 393,
-  y: i < 4 ? 40 : 465,
-  w: 360,
-  h: 395,
-}));
-export const HERO_CARD = CARDS.length - 1;
 export const END_BUTTONS: Rect[] = [0, 1].map((i) => ({
   x: (i === 0) === rtl ? 850 : 230,
   y: 580,
@@ -56,8 +52,15 @@ export class Session {
   resuming: number | null = null;
   readonly games = createGames();
   game: Game | null = null;
-  calibration = new Calibration();
-  player: PlayerState;
+  /** From left to right: one, or two who play together. */
+  players: PlayerState[] = [];
+  /** The one whose hand chooses. */
+  pointer = 0;
+  /** What the lobby shows now. */
+  cards: Card[] = [];
+  page = 0;
+  /** How many the input can follow. */
+  most = 2;
   feet = true;
   /** Seconds left in the round. */
   left = ROUND_SECONDS;
@@ -70,26 +73,46 @@ export class Session {
   /** The hero that the last round unlocked. */
   newHero: Hero | null = null;
   water = false;
-  private tracker: Tracker;
+  private crew: Players;
   private paces = new Map<string, Pace>();
   private rounds = 0;
   private lastLine: LineId | null = null;
   private lastLineAt = -Infinity;
   private clock = 0;
   private count = 0;
+  private now = 0;
+  /** Seconds that one of two has been waiting for the other. */
+  private alone = 0;
 
   constructor(private deps: SessionDeps) {
-    this.tracker = new Tracker(deps.tuning);
-    this.player = this.tracker.state(0);
+    this.crew = new Players(1, deps.tuning);
+    this.look();
+  }
+
+  private look() {
+    this.players = this.crew.trackers.map((tracker) => tracker.state(this.now));
+  }
+
+  /** The first player, who is the only one in most games. */
+  get player() {
+    return this.players[0]!;
+  }
+
+  get calibrations(): Calibration[] {
+    return this.crew.calibrations;
+  }
+
+  get calibration() {
+    return this.calibrations[0]!;
   }
 
   /** `now` is in seconds, on the same clock as `update`. */
   detect(poses: Pose[], aspect: number, now: number) {
-    this.tracker.detect(poses, aspect, now);
+    this.crew.detect(poses, aspect, now);
   }
 
   get gestures() {
-    return this.tracker.gestures;
+    return this.crew.trackers[0]!.gestures;
   }
 
   /** The level to play next, from 1. */
@@ -129,14 +152,16 @@ export class Session {
 
   update(now: number, dt: number) {
     this.clock += dt;
-    this.player = this.tracker.state(now);
+    this.now = now;
+    this.look();
+    if (this.leftAlone(dt)) return this.setPlayers(1);
     if (this.screen === 'calibrate') return this.calibrate(dt);
     if (this.game && (this.screen === 'intro' || this.screen === 'play')) {
       this.checkPause(dt);
       if (this.paused) return;
     }
     this.elapsed += dt;
-    if (this.screen === 'lobby') this.dwell(CARDS, dt, (i) => this.pick(i));
+    if (this.screen === 'lobby') this.dwell(this.cards, dt, (i) => this.pick(i));
     else if (this.screen === 'end') this.dwell(END_BUTTONS, dt, (i) => this.choose(i));
     else if (this.screen === 'intro') this.intro();
     else this.play(dt);
@@ -144,53 +169,94 @@ export class Session {
 
   // Screens
 
-  recalibrate() {
+  recalibrate(count = this.players.length) {
     this.leaveGame();
-    this.tracker.reset();
-    this.calibration = new Calibration();
+    this.crew = new Players(count, this.deps.tuning);
+    this.look();
+    this.alone = 0;
     this.lastLine = null;
     this.go('calibrate');
   }
 
+  /** Starts over with one or two players, because everyone needs a place to stand. */
+  setPlayers(count: number) {
+    if (count > this.most) return this.deps.audio.play('oops');
+    this.page = 0;
+    this.recalibrate(count);
+    this.deps.audio.play('select');
+    this.deps.audio.say(count === 1 ? 'one' : 'two');
+    // Leaves time to hear it.
+    this.lastLineAt = this.clock + 1.5;
+  }
+
+  private leftAlone(dt: number) {
+    const waiting = this.screen === 'calibrate' || this.paused === 'lost';
+    const here = this.players.filter((p) => p.visible).length;
+    this.alone = waiting && here === 1 && this.players.length === 2 ? this.alone + dt : 0;
+    return this.alone > WAIT_FOR_OTHER;
+  }
+
   private calibrate(dt: number) {
-    const before = this.calibration.step;
-    this.calibration.update(this.player, dt);
-    const { step, hint, stance } = this.calibration;
-    if (step === 'done') return this.finishCalibration();
-    if (step === 'hands') {
-      if (before !== 'hands' && stance) {
-        this.tracker.calibrate(stance);
-        this.feet = stance.ankles !== null;
-        this.deps.audio.play('good');
-      }
-      return this.remind('hands');
-    }
-    this.remind(hint ? HINT_LINES[hint] : 'still');
+    const { calibrations, trackers } = this.crew;
+    calibrations.forEach((calibration, who) => {
+      const before = calibration.step;
+      calibration.update(this.players[who]!, dt);
+      if (calibration.step !== 'hands' || before === 'hands') return;
+      trackers[who]!.calibrate(calibration.stance!);
+      this.deps.audio.play('good');
+    });
+    if (calibrations.every((c) => c.step === 'done')) return this.finishCalibration();
+    const lost = calibrations.find((c) => c.hint);
+    if (lost) this.remind(HINT_LINES[lost.hint!]);
+    else this.remind(calibrations.every((c) => c.stance) ? 'hands' : 'still');
   }
 
   private finishCalibration() {
-    if (!this.calibration.stance) return;
+    this.feet = this.calibrations.every((c) => c.stance!.ankles !== null);
     this.deps.audio.play('select');
     this.lobby();
   }
 
   lobby() {
-    if (!this.tracker.gestures) return;
+    if (!this.crew.ready) return;
     this.leaveGame();
+    this.deal();
     this.go('lobby');
     this.deps.audio.music('lobby');
     this.deps.audio.say('lobby');
   }
 
+  /** The games for this many players. */
+  private get choices() {
+    return this.players.length === 1 ? this.games : this.games.filter((game) => game.duo);
+  }
+
+  private deal() {
+    this.cards = lobbyCards(this.choices, this.page, this.most > 1);
+  }
+
+  /** Goes to another page of the lobby. */
+  turn(by: number) {
+    const page = this.page + by;
+    if (this.screen !== 'lobby' || page < 0 || page >= pagesOf(this.choices)) return;
+    this.page = page;
+    this.deal();
+    this.go('lobby');
+    this.deps.audio.play('select');
+  }
+
   private pick(card: number) {
-    if (card === HERO_CARD) this.changeHero();
-    else this.open(card);
+    const { id, game } = this.cards[card]!;
+    if (id === 'hero') this.changeHero();
+    else if (id === 'players') this.setPlayers(3 - this.players.length);
+    else if (game) this.open(this.games.indexOf(game));
+    else this.turn(id === 'next' ? 1 : -1);
   }
 
   open(index: number) {
     const game = this.games[index];
-    if (!game || !this.tracker.gestures) return;
-    if (this.locked(game)) return this.deps.audio.play('oops');
+    if (!game || !this.crew.ready) return;
+    if (this.locked(game) || !this.choices.includes(game)) return this.deps.audio.play('oops');
     this.leaveGame();
     this.game = game;
     if (game instanceof LevelGame) game.prepare(this.level(game), this.deps.random);
@@ -211,14 +277,17 @@ export class Session {
     this.tickCountdown();
     if (this.elapsed < DEMO_SECONDS + COUNT) return;
     const game = this.game!;
-    let pace = this.paces.get(game.id);
-    if (!pace) this.paces.set(game.id, (pace = new Pace()));
+    const players = this.players.length;
+    const key = `${game.id} ${players}`;
+    let pace = this.paces.get(key);
+    if (!pace) this.paces.set(key, (pace = new Pace()));
     const { audio, random, tuning } = this.deps;
     game.start({
       random,
       tuning,
       pace,
       feet: this.feet,
+      players,
       play: (sound, pitch) => audio.play(sound, pitch),
       say: (line) => audio.say(line),
     });
@@ -230,7 +299,7 @@ export class Session {
 
   private play(dt: number) {
     const game = this.game!;
-    game.update(this.player, dt);
+    game.update(this.players, dt);
     if (game instanceof LevelGame) {
       if (game.over) this.finishLevel(game);
       return;
@@ -243,6 +312,9 @@ export class Session {
     const game = this.game!;
     const score = game.getScore();
     game.stop();
+    this.record = false;
+    // Best scores are for one.
+    if (this.players.length > 1) return this.end(this.winner === null ? 'tie' : this.winner ? 'winRight' : 'winLeft', 'win');
     this.record = score > this.best(game);
     if (this.record) this.deps.scores.save(game.id, score);
     this.end(this.record ? 'record' : 'end', 'win');
@@ -270,7 +342,13 @@ export class Session {
     if (this.water) this.rounds = 0;
     this.go('end');
     this.deps.audio.play(sound);
-    this.deps.audio.say(this.water ? 'water' : line);
+    this.deps.audio.say(this.water && this.players.length === 1 ? 'water' : line);
+  }
+
+  /** Who of two is ahead, or null when nobody is. */
+  get winner(): number | null {
+    const [a, b] = this.players.map((_, who) => this.game!.getScore(who));
+    return b === undefined || a === b ? null : a! > b ? 0 : 1;
   }
 
   /** Whether the last round opened the next level. */
@@ -319,8 +397,8 @@ export class Session {
   }
 
   private checkPause(dt: number) {
-    const { visible, tooClose } = this.player;
-    const problem: PauseReason | null = !visible ? 'lost' : tooClose ? 'close' : null;
+    const problem: PauseReason | null =
+      this.players.some((p) => !p.visible) ? 'lost' : this.players.some((p) => p.tooClose) ? 'close' : null;
     // A pause by the parent only ends by the parent.
     if (problem && (this.paused !== 'parent' || this.resuming !== null)) {
       if (this.paused !== problem || this.resuming !== null) this.pause(problem);
@@ -350,30 +428,35 @@ export class Session {
   // Buttons
 
   private get buttons(): Rect[] {
-    return this.screen === 'lobby' ? CARDS : this.screen === 'end' ? END_BUTTONS : [];
+    return this.screen === 'lobby' ? this.cards : this.screen === 'end' ? END_BUTTONS : [];
   }
 
   private dwell(buttons: Rect[], dt: number, select: (index: number) => void) {
-    const { cursor, visible } = this.player;
+    const pointing = (p?: PlayerState) => p?.visible && p.cursor;
+    // Whoever raises a hand first keeps the choice until it is down.
+    if (!pointing(this.players[this.pointer])) this.pointer = Math.max(0, this.players.findIndex(pointing));
     if (this.elapsed < SETTLE) return;
-    const at = cursor && visible ? buttons.findIndex((b) => contains(b, cursor)) : -1;
+    const cursor = pointing(this.players[this.pointer]);
+    const at = cursor ? buttons.findIndex((b) => contains(b, cursor)) : -1;
     const index = at < 0 ? null : at;
     if (index !== this.hover) {
       this.hover = index;
       this.hoverProgress = 0;
       if (index !== null) this.announce(index);
     }
-    if (index === null || (this.screen === 'lobby' && this.games[index] && this.locked(this.games[index]))) return;
+    const game = this.screen === 'lobby' && index !== null ? this.cards[index]!.game : undefined;
+    if (index === null || (game && this.locked(game))) return;
     this.hoverProgress += dt / this.deps.tuning.dwell;
     if (this.hoverProgress >= 1) select(index);
   }
 
   private announce(index: number) {
     this.deps.audio.play('hover');
+    const card = this.cards[index]?.id;
     this.deps.audio.say(
-      this.screen === 'lobby' ? (this.games[index]?.id ?? 'hero')
+      this.screen === 'lobby' ? (card === 'players' ? (this.players.length === 1 ? 'two' : 'one') : card!)
       : index === 1 ? 'home'
-      : this.won ? 'next' : 'again',
+      : this.won ? 'nextLevel' : 'again',
     );
   }
 
@@ -388,7 +471,7 @@ export class Session {
 
   /** Lets the parent open the lobby once the stance is known. */
   skipHands() {
-    if (this.calibration.step === 'hands') this.finishCalibration();
+    if (this.crew.ready) this.finishCalibration();
   }
 
   private remind(line: LineId) {

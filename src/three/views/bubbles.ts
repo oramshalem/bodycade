@@ -3,7 +3,7 @@ import { figure } from '../../figure';
 import type { Bubbles } from '../../games/bubbles';
 import type { Session } from '../../session';
 import type { Point } from '../../stage';
-import { Character } from '../character';
+import { Cast } from '../cast';
 import { gradient, type Models } from '../models';
 import { UNIT, toWorld } from '../space';
 import { bubbleMaterial } from './lobby';
@@ -21,15 +21,15 @@ interface Ball {
 export class BubblesView extends View {
   private wall: VideoWall;
   private sky: Texture;
-  private kid: Character;
+  private cast: Cast;
   private pool: Ball[] = [];
 
   constructor(private models: Models, private video: HTMLVideoElement) {
     super();
     this.sky = gradient('#123a63', '#3fb0ee');
     this.wall = new VideoWall(video);
-    this.kid = new Character(models, { head: 'kid' });
-    this.scene.add(this.wall, this.kid);
+    this.cast = new Cast(models, this.scene);
+    this.scene.add(this.wall);
     this.light(4, 7, 10);
   }
 
@@ -38,20 +38,20 @@ export class BubblesView extends View {
     // Without a camera there is no picture to stand in, so the kid stands there instead.
     const picture = !demo && this.video.videoWidth > 0;
     this.scene.background = picture ? BLACK : this.sky;
-    this.kid.visible = !picture;
     if (demo) {
       this.wall.visible = false;
       return this.demo(session.elapsed, clock);
     }
     this.wall.update();
-    if (!picture) this.kid.pose(session.player.joints, session.player.torso);
+    if (picture) this.cast.hide();
+    else this.cast.of(session.players.length).forEach((kid, who) => kid.pose(session.players[who]!.joints, session.players[who]!.torso));
     this.show((session.game as Bubbles).bubbles, clock);
   }
 
   private demo(t: number, clock: number) {
     const swing = (Math.sin(t * 3 - 1.5) + 1) / 2;
     const raised: [number, number] = [30 + swing * 110, 40 + swing * 110];
-    this.kid.pose(figure({ x: 800, ground: 800, torso: 165, left: [20, 10], right: raised }), 165);
+    this.cast.of(1)[0]!.pose(figure({ x: 800, ground: 800, torso: 165, left: [20, 10], right: raised }), 165);
     this.show(swing < 0.8 ? [{ x: 1000, y: 230, r: 80, color: '#ff8fc7', rainbow: false }] : [], clock);
   }
 

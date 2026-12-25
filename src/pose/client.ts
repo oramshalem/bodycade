@@ -44,7 +44,10 @@ export class PoseClient {
   private waiting: number | null = null;
   private lastTimestamp = 0;
   private frameWidth = FRAME_WIDTH;
+  /** Bodies to look for, bodies the game can't do without, and what the worker was told. */
   private numPoses: number;
+  private needed = 1;
+  private told: number;
 
   constructor(
     private video: HTMLVideoElement,
@@ -54,7 +57,7 @@ export class PoseClient {
     this.worker = startWorker();
     this.worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.receive(data);
     this.worker.onerror = (e) => this.fail(e.message || 'pose worker failed to load');
-    this.numPoses = options.numPoses;
+    this.numPoses = this.told = options.numPoses;
     this.send({ type: 'init', ...options, root: ROOT });
     this.waitForFrame();
   }
@@ -63,12 +66,25 @@ export class PoseClient {
   lighten(): boolean {
     if (this.frameWidth > SMALL_FRAME_WIDTH) {
       this.frameWidth = SMALL_FRAME_WIDTH;
-    } else if (this.numPoses > 1) {
+    } else if (this.numPoses > 1 && this.needed === 1) {
       // Looking for a second person nearly doubles the work.
       this.numPoses = 1;
-      this.send({ type: 'people', numPoses: 1 });
+      this.tell();
     } else return false;
     return true;
+  }
+
+  /** Two who play together both have to be found, however slow that is. */
+  need(people: number) {
+    this.needed = people;
+    this.tell();
+  }
+
+  private tell() {
+    const people = Math.max(this.numPoses, this.needed);
+    if (!this.ready || people === this.told) return;
+    this.told = people;
+    this.send({ type: 'people', numPoses: people });
   }
 
   stop() {
